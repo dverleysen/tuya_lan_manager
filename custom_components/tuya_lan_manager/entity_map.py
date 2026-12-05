@@ -41,7 +41,7 @@ class EntityDesc:
     platform: str  # switch / sensor / binary_sensor
     code: str  # cloud code (used for the cloud unique_id)
     dp_id: str | None  # local DP id
-    name: str
+    name: str | None
     device_class: str | None = None
     unit: str | None = None
     state_class: str | None = None
@@ -74,10 +74,48 @@ def find_dp(device: dict[str, Any], code: str) -> str | None:
     return None
 
 
+def _range(device: dict[str, Any], code: str) -> dict[str, Any]:
+    src = device.get("functions", {}).get(code) or device.get("status_range", {}).get(code) or {}
+    return _values(src.get("values"))
+
+
+def _light_desc(device: dict[str, Any]) -> EntityDesc | None:
+    status = device.get("status", {})
+    functions = device.get("functions", {})
+    has = lambda code: code in status or code in functions  # noqa: E731
+    if not has("switch_led"):
+        return None
+    dp_switch = find_dp(device, "switch_led")
+    if dp_switch is None:
+        return None
+    extra: dict[str, Any] = {"switch": ("switch_led", dp_switch)}
+    if has("work_mode"):
+        extra["mode"] = ("work_mode", find_dp(device, "work_mode"))
+    for key, codes in (
+        ("bright", ("bright_value_v2", "bright_value")),
+        ("temp", ("temp_value_v2", "temp_value")),
+    ):
+        for code in codes:
+            if has(code) and find_dp(device, code):
+                rng = _range(device, code)
+                extra[key] = (code, find_dp(device, code), int(rng.get("min", 0)), int(rng.get("max", 1000)))
+                break
+    for code in ("colour_data_v2", "colour_data"):
+        if has(code) and find_dp(device, code):
+            rng = _range(device, code)
+            s_max = int(((rng.get("s") or {}).get("max")) or (1000 if code.endswith("v2") else 255))
+            extra["colour"] = (code, find_dp(device, code), s_max)
+            break
+    return EntityDesc("light", "switch_led", dp_switch, None, extra=extra)
+
+
 def build_descriptions(device: dict[str, Any]) -> list[EntityDesc]:
-    """Entities supported locally for this device (lights follow in a later version)."""
-    if device.get("category") in LIGHT_CATEGORIES or device.get("sub"):
+    """Entities supported locally for this device."""
+    if device.get("sub"):
         return []
+    if device.get("category") in LIGHT_CATEGORIES:
+        light = _light_desc(device)
+        return [light] if light else []
     status = device.get("status", {})
     ranges = device.get("status_range", {})
     functions = device.get("functions", {})
@@ -94,6 +132,12 @@ def build_descriptions(device: dict[str, Any]) -> list[EntityDesc]:
         else:
             dc = "outlet" if device.get("category") in OUTLET_CATEGORIES else "switch"
             descs.append(EntityDesc("switch", code, dp, "Switch", device_class=dc))
+
+    switches = [d for d in descs if d.platform == "switch" and d.code != "child_lock"]
+    if len(switches) > 1:
+        for d in switches:
+            num = d.code.rsplit("_", 1)[-1]
+            d.extra["number"] = num if num.isdigit() else None
 
     for code, (name, dc, unit, sc) in SENSOR_CODES.items():
         if code not in status:

@@ -18,8 +18,8 @@ from .hub import LocalManagerHub
 
 TuyaLocalConfigEntry = ConfigEntry  # runtime_data: LocalManagerHub
 
-_VERSION = "0.4.0"
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
+_VERSION = "0.5.1"
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.LIGHT, Platform.SENSOR, Platform.SWITCH]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: TuyaLocalConfigEntry) -> bool:

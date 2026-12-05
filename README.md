@@ -42,7 +42,6 @@ Then go to **Settings → Devices & services → Add integration → Tuya LAN Ma
 - **Test local / Test all**: connects to TCP 6668 with the local key and reads the DPs. If the version is unknown it tries 3.3, 3.4, 3.5 and 3.1.
 - **✎**: set an IP by hand, for example when the device is in another VLAN where broadcasts don't arrive.
 - **Export JSON**: a `devices.json` in tinytuya style (id, key, ip, version, DP mapping), usable for tuya-local or localtuya.
-- **Copy config**: one device as JSON.
 
 Battery devices such as Wi-Fi temperature sensors sleep most of the time and are rarely reachable locally.
 

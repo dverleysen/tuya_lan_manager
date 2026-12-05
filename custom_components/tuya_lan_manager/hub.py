@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -100,7 +101,12 @@ class LocalManagerHub:
                 local_device.id,
             )
             for desc in descs:
+                if desc.platform == "light":
+                    desc.name = None  # main feature: the entity is named after the device
+                    continue
                 desc.name = (mapping.get(desc.code) or {}).get("original_name") or desc.name
+                if desc.extra.get("number") and desc.name and not desc.name.endswith(desc.extra["number"]):
+                    desc.name = f"{desc.name} {desc.extra['number']}"
             self.store.update(dev_id, takeover=mapping)
             rt = DeviceRuntime(device=device, descs=descs)
             ip = stored.get("manual_ip") or stored.get("ip")
@@ -172,6 +178,16 @@ class LocalManagerHub:
         await self.cloud.async_send_commands(rt.dev_id, [{"code": desc.code, "value": value}])
         return "cloud"
 
+    async def async_send_many(self, rt: DeviceRuntime, items: list[tuple[str, str | None, Any, Any]]) -> str:
+        """Send several DPs at once: items are (cloud_code, dp_id, local_value, cloud_value)."""
+        local = {dp: lv for _, dp, lv, _ in items if dp is not None}
+        if rt.worker and len(local) == len(items) and rt.worker.send(local):
+            rt.dps.update(local)
+            async_dispatcher_send(self.hass, signal_update(rt.dev_id))
+            return "local"
+        await self.cloud.async_send_commands(rt.dev_id, [{"code": c, "value": cv} for c, _, _, cv in items])
+        return "cloud"
+
     async def async_set_local_control(self, dev_id: str, enabled: bool) -> None:
         stored = self.store.get(dev_id)
         if enabled:
@@ -237,6 +253,7 @@ class LocalManagerHub:
                             else None
                         ),
                         "entities": [m.get("entity_id") for m in (local.get("takeover") or {}).values()],
+                        "switch_on": self._switch_state(dev["id"]),
                     },
                 }
             )
@@ -270,6 +287,66 @@ class LocalManagerHub:
         )
         self.store.update(dev_id, probe=result)
         return result
+
+    def _main_switch(self, rt: DeviceRuntime) -> tuple[str, str] | None:
+        """(name, dp) of the DP that switches the device itself (first socket / the light)."""
+        for desc in rt.descs:
+            if desc.platform == "light" and desc.extra.get("switch"):
+                return desc.extra["switch"][0], desc.extra["switch"][1]
+        for desc in rt.descs:
+            if desc.platform == "switch" and desc.entity_category is None and desc.dp_id:
+                return desc.code, desc.dp_id
+        return None
+
+    def _switch_state(self, dev_id: str) -> bool | None:
+        rt = self.runtimes.get(dev_id)
+        target = self._main_switch(rt) if rt else None
+        value = rt.dps.get(target[1]) if target else None
+        return value if isinstance(value, bool) else None
+
+    async def _await_dp(self, rt: DeviceRuntime, dp: str, value: Any, timeout: float) -> int | None:
+        """Wait until the device itself reports dp == value. Returns ms, or None on timeout."""
+        started = time.monotonic()
+        while time.monotonic() - started < timeout:
+            if rt.dps.get(dp) == value:
+                return int((time.monotonic() - started) * 1000)
+            await asyncio.sleep(0.05)
+        return None
+
+    async def async_switch_test(self, dev_id: str, hold: float = 2.0) -> dict[str, Any]:
+        """Toggle the main switch over the LAN only (never the cloud), then put it back.
+
+        Success means the device itself confirmed both changes on the local connection.
+        """
+        rt = self.runtimes.get(dev_id)
+        if rt is None or rt.worker is None:
+            return {"ok": False, "error": "not_local"}
+        if not rt.connected:
+            return {"ok": False, "error": "not_connected", "detail": rt.worker.last_error}
+        target = self._main_switch(rt)
+        if target is None:
+            return {"ok": False, "error": "no_switch"}
+        code, dp = target
+        original = rt.dps.get(dp)
+        if not isinstance(original, bool):
+            return {"ok": False, "error": "no_state"}
+        steps = []
+        for value in (not original, original):
+            if not rt.worker.send({dp: value}):  # local queue only: no cloud fallback here
+                return {"ok": False, "error": "not_connected", "code": code, "steps": steps}
+            ms = await self._await_dp(rt, dp, value, 5)
+            steps.append({"value": value, "ms": ms})
+            if ms is None:
+                if value == original:
+                    break
+                # first change not confirmed: still try to restore, then report
+                rt.worker.send({dp: original})
+                return {"ok": False, "error": "no_confirm", "code": code, "steps": steps}
+            if value != original:
+                await asyncio.sleep(hold)
+        ok = all(s["ms"] is not None for s in steps)
+        async_dispatcher_send(self.hass, signal_update(dev_id))
+        return {"ok": ok, "error": None if ok else "no_confirm", "code": code, "dp": dp, "steps": steps}
 
     def set_manual_ip(self, dev_id: str, ip: str | None) -> None:
         self.store.update(dev_id, manual_ip=ip or None, probe=None)

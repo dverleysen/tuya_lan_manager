@@ -34,6 +34,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_ip)
     websocket_api.async_register_command(hass, ws_export)
     websocket_api.async_register_command(hass, ws_local_control)
+    websocket_api.async_register_command(hass, ws_switch_test)
 
 
 def _status(hub) -> dict[str, Any]:
@@ -149,3 +150,13 @@ async def ws_local_control(hass: HomeAssistant, connection: websocket_api.Active
     hub = _hub(hass)
     await hub.async_set_local_control(msg["device_id"], msg["enabled"])
     connection.send_result(msg["id"], {})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/switch_test", vol.Required("device_id"): str}
+)
+@websocket_api.async_response
+async def ws_switch_test(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Toggle a device off/on (or on/off) over the LAN only, to prove local control works without the cloud."""
+    connection.send_result(msg["id"], await _hub(hass).async_switch_test(msg["device_id"]))

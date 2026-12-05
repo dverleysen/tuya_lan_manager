@@ -13,7 +13,19 @@ const I18N = {
     lc_on: "Local control",
     lc_off: "Use local control",
     lc_stop: "Back to cloud",
-    lc_unsupported: "Not supported yet (lights follow in a next version)",
+    lc_unsupported: "Not supported yet for this device type",
+    btn_swtest: "Test without cloud",
+    swtest_tip: "Switches the device briefly off and on again over the LAN only, and checks that the device itself confirms it",
+    swtest_confirm: "Test without cloud: {name} will be switched {first} and back {second} after 2 seconds, via the LAN only.\n\nAnything connected to it will briefly lose (or get) power. Continue?",
+    swtest_ok: "✔ {name} switched {first} and back {second} without the cloud: the device confirmed in {ms1} ms and {ms2} ms.",
+    swtest_fail: "✖ Local test of {name} failed: {e}",
+    swtest_e_not_connected: "no local connection right now",
+    swtest_e_no_confirm: "the device did not confirm the change on the LAN",
+    swtest_e_no_switch: "this device has no on/off switch to test",
+    swtest_e_no_state: "the current on/off state is not known yet",
+    swtest_e_not_local: "the device is not under local control",
+    st_on: "on",
+    st_off: "off",
     lc_no_ip: "Find the device on the LAN first (scan or deep scan)",
     lc_confirm_on:
       "Control {name} locally?\n\nThe local entities take over the existing entity IDs ({n} entities), so automations and dashboards keep working. The cloud entities are renamed to …_cloud, disabled and labelled 'Tuya Cloud'.",
@@ -27,7 +39,6 @@ const I18N = {
     btn_probe_all: "Test all",
     btn_export: "Export JSON",
     btn_probe: "Test locally",
-    btn_config: "Copy config",
     tip_reveal: "Show/hide",
     tip_copy: "Copy",
     tip_ip: "Set IP manually",
@@ -93,7 +104,6 @@ const I18N = {
     msg_copy_denied: "Copying is not allowed by the browser.",
     what_key: "Local key",
     what_id: "Device ID",
-    what_config: "Config",
     d_last_test: "Last test:",
     d_version: "version {v}, {ms} ms",
     d_not_tested: "not tested yet",
@@ -119,7 +129,19 @@ const I18N = {
     lc_on: "Lokaal bediend",
     lc_off: "Lokaal bedienen",
     lc_stop: "Terug naar cloud",
-    lc_unsupported: "Nog niet ondersteund (lampen volgen in een volgende versie)",
+    lc_unsupported: "Nog niet ondersteund voor dit soort toestel",
+    btn_swtest: "Test zonder cloud",
+    swtest_tip: "Schakelt het toestel kort uit en weer aan, enkel via het LAN, en controleert dat het toestel dat zelf bevestigt",
+    swtest_confirm: "Test zonder cloud: {name} wordt {first} geschakeld en na 2 seconden weer {second}, enkel via het LAN.\n\nWat erop aangesloten is, verliest (of krijgt) dus even stroom. Doorgaan?",
+    swtest_ok: "✔ {name} {first} en weer {second} geschakeld zonder cloud: het toestel bevestigde in {ms1} ms en {ms2} ms.",
+    swtest_fail: "✖ Lokale test van {name} mislukt: {e}",
+    swtest_e_not_connected: "er is nu geen lokale verbinding",
+    swtest_e_no_confirm: "het toestel bevestigde de wijziging niet via het LAN",
+    swtest_e_no_switch: "dit toestel heeft geen aan/uit-schakelaar om te testen",
+    swtest_e_no_state: "de huidige aan/uit-stand is nog niet gekend",
+    swtest_e_not_local: "het toestel staat niet onder lokale bediening",
+    st_on: "aan",
+    st_off: "uit",
     lc_no_ip: "Zoek het apparaat eerst op het LAN (scan of diepe scan)",
     lc_confirm_on:
       "{name} lokaal bedienen?\n\nDe lokale entities nemen de bestaande entity-ID's over ({n} entities), dus automatisaties en dashboards blijven werken. De cloud-entities worden hernoemd naar …_cloud, uitgeschakeld en krijgen het label 'Tuya Cloud'.",
@@ -133,7 +155,6 @@ const I18N = {
     btn_probe_all: "Test alles",
     btn_export: "Exporteer JSON",
     btn_probe: "Test lokaal",
-    btn_config: "Kopieer config",
     tip_reveal: "Toon/verberg",
     tip_copy: "Kopieer",
     tip_ip: "IP manueel instellen",
@@ -199,7 +220,6 @@ const I18N = {
     msg_copy_denied: "Kopiëren niet toegestaan door de browser.",
     what_key: "Local key",
     what_id: "Device ID",
-    what_config: "Config",
     d_last_test: "Laatste test:",
     d_version: "versie {v}, {ms} ms",
     d_not_tested: "nog niet getest",
@@ -358,6 +378,33 @@ class TuyaLanManagerPanel extends HTMLElement {
     else this._setMsg(this._t("lc_done_off", { name: d.name }));
   }
 
+  async _switchTest(id) {
+    const d = this._devices.find((x) => x.id === id);
+    const on = d.local.switch_on;
+    const first = this._t(on === false ? "st_on" : "st_off");
+    const second = this._t(on === false ? "st_off" : "st_on");
+    if (!confirm(this._t("swtest_confirm", { name: d.name, first, second }))) return;
+    this._busy.add(id);
+    this._busy.add("sw:" + id);
+    this._render();
+    try {
+      const r = await this._ws("switch_test", { device_id: id });
+      if (r.ok) {
+        const f = this._t(r.steps[0].value ? "st_on" : "st_off");
+        const s = this._t(r.steps[1].value ? "st_on" : "st_off");
+        this._setMsg(this._t("swtest_ok", { name: d.name, first: f, second: s, ms1: r.steps[0].ms, ms2: r.steps[1].ms }));
+      } else {
+        const e = this._t("swtest_e_" + r.error) + (r.detail ? ` (${r.detail})` : "");
+        this._setMsg(this._t("swtest_fail", { name: d.name, e }), true);
+      }
+    } catch (e) {
+      this._setMsg(this._t("msg_error", { e: this._err(e) }), true);
+    }
+    this._busy.delete(id);
+    this._busy.delete("sw:" + id);
+    this._render();
+  }
+
   _controlCell(d) {
     const t = this._t.bind(this);
     const busy = this._busy.has(d.id);
@@ -369,7 +416,10 @@ class TuyaLanManagerPanel extends HTMLElement {
           ? `<span class="state warn" title="${esc(d.local.connection_error || "")}">☁ ${esc(t("lc_fallback"))}</span>`
           : `<span class="muted">${esc(t("lc_pending"))}</span>`;
       return `<div><b class="state ok">✔ ${esc(t("lc_on"))}</b></div><div class="sub">${st}</div>
-        <button data-act="lc" data-id="${d.id}" ${busy ? "disabled" : ""}>${busy ? "…" : esc(t("lc_stop"))}</button>`;
+        <div class="lcbtns">
+          <button data-act="swtest" data-id="${d.id}" title="${esc(t("swtest_tip"))}" ${busy || d.local.connected !== true ? "disabled" : ""}>${this._busy.has("sw:" + d.id) ? "…" : esc(t("btn_swtest"))}</button>
+          <button data-act="lc" data-id="${d.id}" ${busy ? "disabled" : ""}>${busy ? "…" : esc(t("lc_stop"))}</button>
+        </div>`;
     }
     if (!d.local.supported.length) return `<span class="muted sub">${esc(t("lc_unsupported"))}</span>`;
     const ready = d.local.state === "ok";
@@ -448,19 +498,6 @@ class TuyaLanManagerPanel extends HTMLElement {
     );
   }
 
-  _copyConfig(id) {
-    const d = this._devices.find((x) => x.id === id);
-    const cfg = {
-      name: d.name,
-      device_id: d.id,
-      local_key: d.local_key,
-      host: d.local.ip || "",
-      protocol_version: d.local.version || "auto",
-      dps: Object.fromEntries(Object.entries(d.dps).map(([k, v]) => [k, v.code])),
-    };
-    this._copy(JSON.stringify(cfg, null, 2), "what_config");
-  }
-
   _name(id) {
     return this._devices.find((d) => d.id === id)?.name || id;
   }
@@ -500,15 +537,15 @@ class TuyaLanManagerPanel extends HTMLElement {
     const manual = d.local.manual_ip ? ` <span class="tag">${esc(t("manual"))}</span>` : "";
     const exp = this._expanded.has(d.id);
     return `
-      <tr class="${exp ? "open" : ""}">
-        <td>
+      <tr class="dev ${exp ? "open" : ""}">
+        <td class="c-dev">
           <button class="link" data-act="expand" data-id="${d.id}">${exp ? "▾" : "▸"}</button>
           <b>${esc(d.name)}</b>
           <div class="sub">${esc(d.product_name || "")} · ${esc(d.category)}</div>
         </td>
-        <td><span class="dot ${d.online ? "on" : "off"}"></span>${esc(t(d.online ? "online" : "offline"))}</td>
-        <td><code class="id" title="${esc(t("tip_copy"))}" data-act="copy-id" data-id="${d.id}">${esc(d.id)}</code></td>
-        <td class="nowrap">${key}
+        <td class="c-cloud" data-label="${esc(t("col_cloud"))}"><span class="dot ${d.online ? "on" : "off"}"></span>${esc(t(d.online ? "online" : "offline"))}</td>
+        <td class="c-id" data-label="${esc(t("col_id"))}"><code class="id" title="${esc(t("tip_copy"))}" data-act="copy-id" data-id="${d.id}">${esc(d.id)}</code></td>
+        <td class="nowrap c-key" data-label="${esc(t("col_key"))}">${key}
           ${
             d.local_key
               ? `<button class="icon" title="${esc(t("tip_reveal"))}" data-act="reveal" data-id="${d.id}">👁</button>
@@ -516,15 +553,14 @@ class TuyaLanManagerPanel extends HTMLElement {
               : ""
           }
         </td>
-        <td class="nowrap">${d.local.ip ? `<code>${esc(d.local.ip)}</code>${manual}` : `<span class="muted">—</span>`}
+        <td class="nowrap c-ip" data-label="${esc(t("col_ip"))}">${d.local.ip ? `<code>${esc(d.local.ip)}</code>${manual}` : `<span class="muted">—</span>`}
           <button class="icon" title="${esc(t("tip_ip"))}" data-act="ip" data-id="${d.id}">✎</button>${seen}</td>
-        <td>${d.local.version ? esc(d.local.version) : `<span class="muted">?</span>`}</td>
-        <td><span class="state ${cls}" title="${esc(label)}">${icon} ${esc(label)}</span></td>
-        <td class="nowrap">
+        <td class="c-ver" data-label="${esc(t("col_version"))}">${d.local.version ? esc(d.local.version) : `<span class="muted">?</span>`}</td>
+        <td class="c-state" data-label="${esc(t("col_local"))}"><span class="state ${cls}" title="${esc(label)}">${icon} ${esc(label)}</span></td>
+        <td class="nowrap c-act">
           <button data-act="probe" data-id="${d.id}" ${busy || !d.local.ip ? "disabled" : ""}>${busy ? "…" : esc(t("btn_probe"))}</button>
-          <button data-act="config" data-id="${d.id}" ${d.local_key ? "" : "disabled"}>${esc(t("btn_config"))}</button>
         </td>
-        <td>${this._controlCell(d)}</td>
+        <td class="c-ctl" data-label="${esc(t("col_control"))}">${this._controlCell(d)}</td>
       </tr>
       ${exp ? `<tr class="detail"><td colspan="9">${this._detail(d)}</td></tr>` : ""}`;
   }
@@ -555,7 +591,7 @@ class TuyaLanManagerPanel extends HTMLElement {
       </div>
       ${
         dpRows
-          ? `<table class="dps"><thead><tr><th>${esc(t("d_dp"))}</th><th>${esc(t("d_code"))}</th><th>${esc(t("d_type"))}</th><th>${esc(t("d_cloud_val"))}</th><th>${esc(t("d_local_val"))}</th></tr></thead><tbody>${dpRows}</tbody></table>`
+          ? `<div class="dpswrap"><table class="dps"><thead><tr><th>${esc(t("d_dp"))}</th><th>${esc(t("d_code"))}</th><th>${esc(t("d_type"))}</th><th>${esc(t("d_cloud_val"))}</th><th>${esc(t("d_local_val"))}</th></tr></thead><tbody>${dpRows}</tbody></table></div>`
           : `<p class="muted">${esc(t("d_no_mapping", { dps: JSON.stringify(p.dps || {}) }))}</p>`
       }`;
   }
@@ -665,6 +701,8 @@ class TuyaLanManagerPanel extends HTMLElement {
         return this._deepScan();
       case "lc":
         return this._localControl(id);
+      case "swtest":
+        return this._switchTest(id);
       case "probe-all":
         return this._probeAll();
       case "export":
@@ -686,8 +724,6 @@ class TuyaLanManagerPanel extends HTMLElement {
         return this._setIp(id);
       case "probe":
         return this._probe(id);
-      case "config":
-        return this._copyConfig(id);
     }
   }
 }
@@ -739,6 +775,49 @@ const STYLE = `
   table.dps { border-collapse:collapse; font-size:12px; }
   table.dps th, table.dps td { padding:3px 10px 3px 0; text-align:left; border:none; }
   .foot { font-size:12px; margin-top:12px; }
+  .dpswrap { overflow-x:auto; }
+  .lcbtns { display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; }
+  code.id, .c-key code { word-break:break-all; }
+
+  /* Narrow panel (phone, or tablet with the sidebar open): every device becomes a card. */
+  .content { container-type:inline-size; }
+  @container (max-width: 860px) {
+    .tablewrap { background:none; box-shadow:none; overflow:visible; }
+    table.main, table.main tbody { display:block; }
+    table.main thead { display:none; }
+    table.main tr.dev { display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; padding:12px;
+      margin-bottom:10px; background:var(--card-background-color); border-radius:var(--ha-card-border-radius, 12px);
+      box-shadow:var(--ha-card-box-shadow, 0 1px 2px rgba(0,0,0,.15)); }
+    table.main tr.dev.open { border-radius:var(--ha-card-border-radius, 12px) var(--ha-card-border-radius, 12px) 0 0; margin-bottom:0; }
+    table.main tr.dev td { display:block; padding:0; border:none; min-width:0; }
+    table.main td[data-label]::before { content:attr(data-label); display:block; font-size:11px;
+      color:var(--secondary-text-color); margin-bottom:2px; }
+    table.main td.c-dev { grid-column:1 / -1; font-size:15px; }
+    table.main td.c-cloud { order:1; } table.main td.c-ver { order:2; }
+    table.main td.c-ip { order:3; } table.main td.c-state { order:4; }
+    table.main td.c-id { order:5; } table.main td.c-key { order:6; }
+    table.main td.c-act { order:7; } table.main td.c-ctl { order:8; }
+    table.main td.c-state .state { white-space:normal; }
+    table.main td.c-id, table.main td.c-key, table.main td.c-ctl { grid-column:1 / -1; }
+    table.main td.nowrap { white-space:normal; }
+    table.main td.c-act { grid-column:1 / -1; display:flex; gap:8px; flex-wrap:wrap; }
+    table.main td.c-act button { flex:1; }
+    table.main td.c-ctl { border-top:1px solid var(--divider-color); padding-top:8px; }
+    table.main tr.detail { display:block; margin-bottom:10px; }
+    table.main tr.detail td { display:block; padding:12px; border:none;
+      border-radius:0 0 var(--ha-card-border-radius, 12px) var(--ha-card-border-radius, 12px); }
+    table.main tbody > tr:not(.dev):not(.detail) td { display:block; padding:12px; border:none; }
+  }
+  @container (max-width: 420px) {
+    .summary { gap:8px 12px; font-size:13px; }
+  }
+  @media (max-width: 600px) {
+    .toolbar { padding:8px 10px; }
+    .toolbar h1 { font-size:18px; }
+    .toolbar .grow { flex-basis:100%; height:0; }
+    .toolbar button { flex:1 1 auto; padding:6px 8px; font-size:12px; }
+    .content { padding:10px; }
+  }
 `;
 
 if (!customElements.get("tuya-lan-manager-panel")) {
