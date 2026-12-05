@@ -46,7 +46,7 @@ class TuyaLocalManagerConfigFlow(ConfigFlow, domain=DOMAIN):
             if choice == SOURCE_QR:
                 return await self.async_step_qr_user()
             return self.async_create_entry(
-                title="Tuya Local Manager",
+                title="Tuya LAN Manager",
                 data={CONF_SOURCE: SOURCE_TUYA_ENTRY, CONF_TUYA_ENTRY_ID: choice},
             )
 
@@ -125,7 +125,7 @@ class TuyaLocalManagerConfigFlow(ConfigFlow, domain=DOMAIN):
                 description_placeholders={"msg": str(info.get("msg", "")), "code": str(info.get("code", 0))},
             )
         return self.async_create_entry(
-            title=f"Tuya Local Manager ({info.get('username', 'Smart Life')})",
+            title=f"Tuya LAN Manager ({info.get('username', 'Smart Life')})",
             data={
                 CONF_SOURCE: SOURCE_QR,
                 CONF_USER_CODE: self._user_code,

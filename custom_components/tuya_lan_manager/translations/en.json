@@ -1,15 +1,15 @@
 {
   "config": {
     "abort": {
-      "single_instance_allowed": "Tuya Local Manager is already set up."
+      "single_instance_allowed": "Tuya LAN Manager is already set up."
     },
     "error": {
       "login_error": "Login failed ({code}): {msg}"
     },
     "step": {
       "user": {
-        "title": "Tuya Local Manager",
-        "description": "Where should the device list and local keys come from? Reusing the existing Tuya integration needs no extra login. After setup, open **Tuya Local** in the sidebar.",
+        "title": "Tuya LAN Manager",
+        "description": "Where should the device list and local keys come from? Reusing the existing Tuya integration needs no extra login. After setup, open **Tuya LAN Manager** in the sidebar.",
         "data": { "source": "Source" }
       },
       "qr_user": {

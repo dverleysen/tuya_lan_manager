@@ -21,7 +21,7 @@ except ImportError:  # pragma: no cover
 def _hub(hass: HomeAssistant):
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
-        raise CloudSourceError("Tuya Local Manager is not set up")
+        raise CloudSourceError("Tuya LAN Manager is not set up")
     return entries[0].runtime_data
 
 

@@ -1,14 +1,14 @@
-"""Constants for Tuya Local Manager."""
+"""Constants for Tuya LAN Manager."""
 
 from __future__ import annotations
 
 import logging
 
-DOMAIN = "tuya_local_manager"
+DOMAIN = "tuya_lan_manager"
 LOGGER = logging.getLogger(__package__)
 
-PANEL_URL = "tuya-local"
-PANEL_COMPONENT = "tuya-local-manager-panel"
+PANEL_URL = "tuya-lan"
+PANEL_COMPONENT = "tuya-lan-manager-panel"
 PANEL_STATIC_URL = f"/{DOMAIN}_static"
 
 STORAGE_KEY = f"{DOMAIN}.data"

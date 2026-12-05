@@ -1,12 +1,12 @@
-// Tuya Local Manager panel – plain web component, no build step.
-const DOMAIN = "tuya_local_manager";
+// Tuya LAN Manager panel – plain web component, no build step.
+const DOMAIN = "tuya_lan_manager";
 
 // ---------------------------------------------------------------------------
 // Translations. English is the fallback; the language follows Home Assistant.
 // ---------------------------------------------------------------------------
 const I18N = {
   en: {
-    title: "Tuya Local",
+    title: "Tuya LAN Manager",
     btn_refresh: "Refresh cloud",
     btn_scan: "Scan LAN",
     btn_deep: "Deep scan",
@@ -112,7 +112,7 @@ const I18N = {
     d_no_mapping: "No DP mapping received from the cloud. After a successful local test you see the raw DPs: {dps}",
   },
   nl: {
-    title: "Tuya Local",
+    title: "Tuya LAN Manager",
     btn_refresh: "Vernieuw cloud",
     btn_scan: "Scan LAN",
     btn_deep: "Diepe scan",
@@ -231,7 +231,7 @@ const STATE_ICON = {
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-class TuyaLocalManagerPanel extends HTMLElement {
+class TuyaLanManagerPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -741,6 +741,6 @@ const STYLE = `
   .foot { font-size:12px; margin-top:12px; }
 `;
 
-if (!customElements.get("tuya-local-manager-panel")) {
-  customElements.define("tuya-local-manager-panel", TuyaLocalManagerPanel);
+if (!customElements.get("tuya-lan-manager-panel")) {
+  customElements.define("tuya-lan-manager-panel", TuyaLanManagerPanel);
 }

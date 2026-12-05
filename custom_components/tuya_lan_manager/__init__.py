@@ -1,4 +1,4 @@
-"""Tuya Local Manager: inventory of Tuya devices with everything needed for local control."""
+"""Tuya LAN Manager: inventory of Tuya devices with everything needed for local control."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from .hub import LocalManagerHub
 
 TuyaLocalConfigEntry = ConfigEntry  # runtime_data: LocalManagerHub
 
-_VERSION = "0.3.0"
+_VERSION = "0.4.0"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
 
 
@@ -44,9 +44,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: TuyaLocalConfigEntry) ->
         hass,
         frontend_url_path=PANEL_URL,
         webcomponent_name=PANEL_COMPONENT,
-        sidebar_title="Tuya Local",
+        sidebar_title="Tuya LAN Manager",
         sidebar_icon="mdi:lan-connect",
-        module_url=f"{PANEL_STATIC_URL}/tuya-local-manager-panel.js?v={_VERSION}",
+        module_url=f"{PANEL_STATIC_URL}/tuya-lan-manager-panel.js?v={_VERSION}",
         require_admin=True,
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

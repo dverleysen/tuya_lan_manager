@@ -1,15 +1,15 @@
 {
   "config": {
     "abort": {
-      "single_instance_allowed": "Tuya Local Manager is al ingesteld."
+      "single_instance_allowed": "Tuya LAN Manager is al ingesteld."
     },
     "error": {
       "login_error": "Aanmelden mislukt ({code}): {msg}"
     },
     "step": {
       "user": {
-        "title": "Tuya Local Manager",
-        "description": "Waar komen de apparatenlijst en local keys vandaan? De bestaande Tuya-integratie hergebruiken vraagt geen extra login. Open daarna **Tuya Local** in de zijbalk.",
+        "title": "Tuya LAN Manager",
+        "description": "Waar komen de apparatenlijst en local keys vandaan? De bestaande Tuya-integratie hergebruiken vraagt geen extra login. Open daarna **Tuya LAN Manager** in de zijbalk.",
         "data": { "source": "Bron" }
       },
       "qr_user": {
