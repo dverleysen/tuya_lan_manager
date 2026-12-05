@@ -33,6 +33,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_probe)
     websocket_api.async_register_command(hass, ws_set_ip)
     websocket_api.async_register_command(hass, ws_export)
+    websocket_api.async_register_command(hass, ws_local_control)
 
 
 def _status(hub) -> dict[str, Any]:
@@ -132,3 +133,19 @@ async def ws_deep_scan(hass: HomeAssistant, connection: websocket_api.ActiveConn
     finally:
         hub.deep_scan_running = False
     connection.send_result(msg["id"], result)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/local_control",
+        vol.Required("device_id"): str,
+        vol.Required("enabled"): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_local_control(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Switch a device between local control (entity takeover) and cloud."""
+    hub = _hub(hass)
+    await hub.async_set_local_control(msg["device_id"], msg["enabled"])
+    connection.send_result(msg["id"], {})

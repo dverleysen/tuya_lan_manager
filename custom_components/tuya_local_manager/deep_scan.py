@@ -76,7 +76,9 @@ async def async_deep_scan(hub: LocalManagerHub) -> dict[str, Any]:
     for dev in devices:
         local = hub.store.get(dev["id"])
         probe = local.get("probe") or {}
-        if probe.get("ok"):
+        if dev["id"] in hub.runtimes and hub.runtimes[dev["id"]].worker:
+            working_ips.add(hub.runtimes[dev["id"]].worker.ip)
+        elif probe.get("ok"):
             working_ips.add(probe.get("ip") or local.get("manual_ip") or local.get("ip"))
         elif dev["local_key"] and not dev["sub"]:
             candidates.append(dev)

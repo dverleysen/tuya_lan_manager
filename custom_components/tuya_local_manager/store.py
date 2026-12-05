@@ -28,5 +28,9 @@ class LocalDataStore:
         self.get(device_id).update(values)
         self._store.async_delay_save(self._data, 5)
 
+    async def async_save(self) -> None:
+        """Write immediately (before a reload, or on unload)."""
+        await self._store.async_save(self._data())
+
     def _data(self) -> dict[str, Any]:
         return {"devices": self.devices}

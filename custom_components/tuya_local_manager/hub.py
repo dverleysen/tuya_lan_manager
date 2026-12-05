@@ -3,16 +3,46 @@
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.dispatcher import async_dispatcher_send, dispatcher_send
+from homeassistant.helpers.event import async_track_time_interval
 
-from .cloud_source import CloudSource
-from .const import SLEEPY_CATEGORIES
+from .cloud_source import CloudSource, CloudSourceError
+from .const import DOMAIN, LOGGER, SLEEPY_CATEGORIES
 from .discovery import TuyaDiscovery
+from .entity_map import EntityDesc, build_descriptions
+from .local_device import LocalDevice
 from .probe import probe_device
 from .store import LocalDataStore
+from .takeover import async_release, async_take_over
+
+
+def signal_update(dev_id: str) -> str:
+    return f"{DOMAIN}_update_{dev_id}"
+
+
+@dataclass
+class DeviceRuntime:
+    """A device under local control."""
+
+    device: dict[str, Any]
+    descs: list[EntityDesc]
+    worker: LocalDevice | None = None
+    dps: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def dev_id(self) -> str:
+        return self.device["id"]
+
+    @property
+    def connected(self) -> bool:
+        return bool(self.worker and self.worker.connected)
 
 
 class LocalManagerHub:
@@ -25,14 +55,134 @@ class LocalManagerHub:
         self.store = LocalDataStore(hass)
         self.discovery = TuyaDiscovery(hass, self._on_discovered)
         self.deep_scan_running = False
+        self.runtimes: dict[str, DeviceRuntime] = {}
+        self._unsub_fallback = None
 
     async def async_start(self) -> None:
         await self.store.async_load()
         await self.discovery.async_start()
 
     async def async_stop(self) -> None:
+        if self._unsub_fallback:
+            self._unsub_fallback()
+        for rt in self.runtimes.values():
+            if rt.worker:
+                rt.worker.stop()
         self.discovery.async_stop()
+        await self.store.async_save()
         await self.cloud.async_close()
+
+    # ------------------------------------------------------------------ local control
+    def local_control_ids(self) -> list[str]:
+        return [dev_id for dev_id, data in self.store.devices.items() if data.get("local_control")]
+
+    async def async_setup_local(self) -> None:
+        """Build runtimes for all devices with local control on (called before platforms)."""
+        wanted = self.local_control_ids()
+        if not wanted:
+            return
+        devices = {d["id"]: d for d in await self.cloud.async_get_devices()}
+        dev_reg = dr.async_get(self.hass)
+        for dev_id in wanted:
+            device = devices.get(dev_id)
+            if device is None:
+                LOGGER.warning("Device %s has local control on but is no longer in the Tuya account", dev_id)
+                continue
+            stored = self.store.get(dev_id)
+            mapping = stored.setdefault("takeover", {})
+            local_device = self._async_mirror_device(dev_reg, device)
+            descs = async_take_over(
+                self.hass,
+                self.entry,
+                dev_id,
+                build_descriptions(device),
+                mapping,
+                local_device.id,
+            )
+            for desc in descs:
+                desc.name = (mapping.get(desc.code) or {}).get("original_name") or desc.name
+            self.store.update(dev_id, takeover=mapping)
+            rt = DeviceRuntime(device=device, descs=descs)
+            ip = stored.get("manual_ip") or stored.get("ip")
+            version = (stored.get("probe") or {}).get("version") or stored.get("version")
+            if ip and version and device["local_key"]:
+                rt.worker = LocalDevice(dev_id, ip, device["local_key"], version, self._worker_dps, self._worker_state)
+                rt.worker.start()
+            else:
+                LOGGER.warning("No LAN IP/version known for %s; it stays on the cloud until a scan finds it", device["name"])
+            self.runtimes[dev_id] = rt
+        self._unsub_fallback = async_track_time_interval(self.hass, self._refresh_fallback, timedelta(seconds=15))
+
+    def _async_mirror_device(self, dev_reg: dr.DeviceRegistry, device: dict[str, Any]) -> dr.DeviceEntry:
+        """Our own device entry (HA keeps devices per integration), named and placed like the cloud one."""
+        ident = ("tuya", device["id"])
+        ours = dev_reg.async_get_or_create(
+            config_entry_id=self.entry.entry_id,
+            identifiers={ident},
+            name=device["name"],
+            manufacturer="Tuya",
+            model=device.get("product_name"),
+        )
+        cloud = next(
+            (
+                d
+                for d in dev_reg.async_get_devices(identifiers={ident})
+                if d.id != ours.id and self.entry.entry_id not in d.config_entries
+            ),
+            None,
+        )
+        if cloud is not None:
+            wanted = {"name_by_user": cloud.name_by_user, "area_id": cloud.area_id}
+            if any(getattr(ours, k) != v for k, v in wanted.items()):
+                ours = dev_reg.async_update_device(ours.id, **wanted) or ours
+        return ours
+
+    def _async_remove_device(self, dev_id: str) -> None:
+        dev_reg = dr.async_get(self.hass)
+        for d in dev_reg.async_get_devices(identifiers={("tuya", dev_id)}, config_entry_id=self.entry.entry_id):
+            dev_reg.async_remove_device(d.id)
+
+    def _worker_dps(self, dev_id: str, dps: dict[str, Any]) -> None:
+        """Called from a worker thread."""
+        rt = self.runtimes.get(dev_id)
+        if rt is None:
+            return
+        rt.dps.update({str(k): v for k, v in dps.items()})
+        dispatcher_send(self.hass, signal_update(dev_id))
+
+    def _worker_state(self, dev_id: str, connected: bool, error: str | None) -> None:
+        """Called from a worker thread."""
+        if connected:
+            LOGGER.info("Local connection to %s established", dev_id)
+        dispatcher_send(self.hass, signal_update(dev_id))
+
+    @callback
+    def _refresh_fallback(self, _now: Any = None) -> None:
+        """While a device is on cloud fallback, push the cloud state to its entities."""
+        for dev_id, rt in self.runtimes.items():
+            if not rt.connected:
+                async_dispatcher_send(self.hass, signal_update(dev_id))
+
+    async def async_send(self, rt: DeviceRuntime, desc: EntityDesc, value: Any) -> str:
+        """Send a value; locally when possible, otherwise via the cloud. Returns the path used."""
+        if rt.worker and desc.dp_id and rt.worker.send({desc.dp_id: value}):
+            rt.dps[desc.dp_id] = value  # optimistic; the device confirms with a push
+            async_dispatcher_send(self.hass, signal_update(rt.dev_id))
+            return "local"
+        await self.cloud.async_send_commands(rt.dev_id, [{"code": desc.code, "value": value}])
+        return "cloud"
+
+    async def async_set_local_control(self, dev_id: str, enabled: bool) -> None:
+        stored = self.store.get(dev_id)
+        if enabled:
+            self.store.update(dev_id, local_control=True)
+        else:
+            mapping = stored.get("takeover") or {}
+            async_release(self.hass, dev_id, mapping)
+            self._async_remove_device(dev_id)
+            self.store.update(dev_id, local_control=False, takeover={})
+        await self.store.async_save()
+        self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
 
     @callback
     def _on_discovered(self, dev_id: str, record: dict[str, Any]) -> None:
@@ -78,6 +228,15 @@ class LocalManagerHub:
                         "probe": probe,
                         "state": state,
                         "sleepy": dev["category"] in SLEEPY_CATEGORIES,
+                        "local_control": bool(local.get("local_control")),
+                        "supported": [d.code for d in build_descriptions(dev)],
+                        "connected": self.runtimes[dev["id"]].connected if dev["id"] in self.runtimes else None,
+                        "connection_error": (
+                            self.runtimes[dev["id"]].worker.last_error
+                            if dev["id"] in self.runtimes and self.runtimes[dev["id"]].worker
+                            else None
+                        ),
+                        "entities": [m.get("entity_id") for m in (local.get("takeover") or {}).values()],
                     },
                 }
             )
@@ -93,6 +252,18 @@ class LocalManagerHub:
             return {"ok": False, "error": "No LAN IP known yet: run a scan or enter the IP manually"}
         if not dev["local_key"]:
             return {"ok": False, "error": "No local_key available from the cloud"}
+        rt = self.runtimes.get(dev_id)
+        if rt is not None and rt.worker is not None:
+            # under local control: the device accepts one connection, which the worker holds
+            return {
+                "ok": rt.connected,
+                "version": rt.worker.version,
+                "dps": rt.dps,
+                "ms": 0,
+                "ip": rt.worker.ip,
+                "error": None if rt.connected else rt.worker.last_error,
+                "at": time.time(),
+            }
         stored = self.store.get(dev_id)
         result = await self.hass.async_add_executor_job(
             probe_device, dev_id, ip, dev["local_key"], stored.get("version")

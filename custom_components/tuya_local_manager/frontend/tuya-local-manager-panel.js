@@ -10,6 +10,20 @@ const I18N = {
     btn_refresh: "Refresh cloud",
     btn_scan: "Scan LAN",
     btn_deep: "Deep scan",
+    lc_on: "Local control",
+    lc_off: "Use local control",
+    lc_stop: "Back to cloud",
+    lc_unsupported: "Not supported yet (lights follow in a next version)",
+    lc_no_ip: "Find the device on the LAN first (scan or deep scan)",
+    lc_confirm_on:
+      "Control {name} locally?\n\nThe local entities take over the existing entity IDs ({n} entities), so automations and dashboards keep working. The cloud entities are renamed to …_cloud, disabled and labelled 'Tuya Cloud'.",
+    lc_confirm_off: "Give {name} back to the cloud integration? The original entity IDs return to the Tuya integration.",
+    lc_connected: "connected locally",
+    lc_fallback: "local link down – cloud fallback",
+    lc_pending: "starting…",
+    lc_done_on: "{name} is now controlled locally. Entities: {ids}",
+    lc_done_off: "{name} is back on the cloud.",
+    col_control: "Control",
     btn_probe_all: "Test all",
     btn_export: "Export JSON",
     btn_probe: "Test locally",
@@ -102,6 +116,20 @@ const I18N = {
     btn_refresh: "Vernieuw cloud",
     btn_scan: "Scan LAN",
     btn_deep: "Diepe scan",
+    lc_on: "Lokaal bediend",
+    lc_off: "Lokaal bedienen",
+    lc_stop: "Terug naar cloud",
+    lc_unsupported: "Nog niet ondersteund (lampen volgen in een volgende versie)",
+    lc_no_ip: "Zoek het apparaat eerst op het LAN (scan of diepe scan)",
+    lc_confirm_on:
+      "{name} lokaal bedienen?\n\nDe lokale entities nemen de bestaande entity-ID's over ({n} entities), dus automatisaties en dashboards blijven werken. De cloud-entities worden hernoemd naar …_cloud, uitgeschakeld en krijgen het label 'Tuya Cloud'.",
+    lc_confirm_off: "{name} teruggeven aan de cloud-integratie? De originele entity-ID's gaan terug naar de Tuya-integratie.",
+    lc_connected: "lokaal verbonden",
+    lc_fallback: "lokale verbinding weg – cloud als terugval",
+    lc_pending: "opstarten…",
+    lc_done_on: "{name} wordt nu lokaal bediend. Entities: {ids}",
+    lc_done_off: "{name} draait weer via de cloud.",
+    col_control: "Bediening",
     btn_probe_all: "Test alles",
     btn_export: "Exporteer JSON",
     btn_probe: "Test lokaal",
@@ -307,6 +335,48 @@ class TuyaLocalManagerPanel extends HTMLElement {
     this._setMsg(msg, isErr);
   }
 
+  async _localControl(id) {
+    const d = this._devices.find((x) => x.id === id);
+    const enable = !d.local.local_control;
+    const q = enable
+      ? this._t("lc_confirm_on", { name: d.name, n: d.local.supported.length + 1 })
+      : this._t("lc_confirm_off", { name: d.name });
+    if (!confirm(q)) return;
+    this._busy.add(id);
+    this._render();
+    try {
+      await this._ws("local_control", { device_id: id, enabled: enable });
+      // the integration reloads; give it a moment before refreshing
+      await new Promise((r) => setTimeout(r, 4000));
+    } catch (e) {
+      this._setMsg(this._t("msg_error", { e: this._err(e) }), true);
+    }
+    this._busy.delete(id);
+    await this._load(false);
+    const nd = this._devices.find((x) => x.id === id);
+    if (enable) this._setMsg(this._t("lc_done_on", { name: d.name, ids: (nd?.local.entities || []).filter(Boolean).join(", ") }));
+    else this._setMsg(this._t("lc_done_off", { name: d.name }));
+  }
+
+  _controlCell(d) {
+    const t = this._t.bind(this);
+    const busy = this._busy.has(d.id);
+    if (d.local.local_control) {
+      const st =
+        d.local.connected === true
+          ? `<span class="state ok">● ${esc(t("lc_connected"))}</span>`
+          : d.local.connected === false
+          ? `<span class="state warn" title="${esc(d.local.connection_error || "")}">☁ ${esc(t("lc_fallback"))}</span>`
+          : `<span class="muted">${esc(t("lc_pending"))}</span>`;
+      return `<div><b class="state ok">✔ ${esc(t("lc_on"))}</b></div><div class="sub">${st}</div>
+        <button data-act="lc" data-id="${d.id}" ${busy ? "disabled" : ""}>${busy ? "…" : esc(t("lc_stop"))}</button>`;
+    }
+    if (!d.local.supported.length) return `<span class="muted sub">${esc(t("lc_unsupported"))}</span>`;
+    const ready = d.local.state === "ok";
+    return `<button class="primary" data-act="lc" data-id="${d.id}" ${busy || !ready ? "disabled" : ""}
+      title="${esc(ready ? "" : t("lc_no_ip"))}">${busy ? "…" : esc(t("lc_off"))}</button>`;
+  }
+
   async _probe(id) {
     this._busy.add(id);
     this._render();
@@ -454,8 +524,9 @@ class TuyaLocalManagerPanel extends HTMLElement {
           <button data-act="probe" data-id="${d.id}" ${busy || !d.local.ip ? "disabled" : ""}>${busy ? "…" : esc(t("btn_probe"))}</button>
           <button data-act="config" data-id="${d.id}" ${d.local_key ? "" : "disabled"}>${esc(t("btn_config"))}</button>
         </td>
+        <td>${this._controlCell(d)}</td>
       </tr>
-      ${exp ? `<tr class="detail"><td colspan="8">${this._detail(d)}</td></tr>` : ""}`;
+      ${exp ? `<tr class="detail"><td colspan="9">${this._detail(d)}</td></tr>` : ""}`;
   }
 
   _detail(d) {
@@ -557,8 +628,8 @@ class TuyaLocalManagerPanel extends HTMLElement {
         </div>
         <div class="tablewrap">
           <table class="main">
-            <thead><tr><th>${esc(t("col_device"))}</th><th>${esc(t("col_cloud"))}</th><th>${esc(t("col_id"))}</th><th>${esc(t("col_key"))}</th><th>${esc(t("col_ip"))}</th><th>${esc(t("col_version"))}</th><th>${esc(t("col_local"))}</th><th></th></tr></thead>
-            <tbody>${vis.map((d) => this._row(d)).join("") || `<tr><td colspan="8" class="muted">${esc(t("no_devices"))}</td></tr>`}</tbody>
+            <thead><tr><th>${esc(t("col_device"))}</th><th>${esc(t("col_cloud"))}</th><th>${esc(t("col_id"))}</th><th>${esc(t("col_key"))}</th><th>${esc(t("col_ip"))}</th><th>${esc(t("col_version"))}</th><th>${esc(t("col_local"))}</th><th></th><th>${esc(t("col_control"))}</th></tr></thead>
+            <tbody>${vis.map((d) => this._row(d)).join("") || `<tr><td colspan="9" class="muted">${esc(t("no_devices"))}</td></tr>`}</tbody>
           </table>
         </div>
         <p class="muted foot">${esc(t("foot"))}</p>
@@ -592,6 +663,8 @@ class TuyaLocalManagerPanel extends HTMLElement {
         return this._scan();
       case "deep":
         return this._deepScan();
+      case "lc":
+        return this._localControl(id);
       case "probe-all":
         return this._probeAll();
       case "export":
@@ -631,6 +704,7 @@ const STYLE = `
   button { font:inherit; font-size:13px; padding:6px 10px; border-radius:6px; cursor:pointer;
     border:1px solid var(--divider-color); background:var(--card-background-color); color:var(--primary-text-color); }
   button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:var(--primary-color); color:var(--text-primary-color, #fff); border-color:var(--primary-color); }
   button.icon { padding:2px 5px; border:none; background:none; font-size:14px; }
   button.link { border:none; background:none; padding:0 4px 0 0; color:var(--primary-color); }
   .summary { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:12px; font-size:14px; }
@@ -667,4 +741,6 @@ const STYLE = `
   .foot { font-size:12px; margin-top:12px; }
 `;
 
-customElements.define("tuya-local-manager-panel", TuyaLocalManagerPanel);
+if (!customElements.get("tuya-local-manager-panel")) {
+  customElements.define("tuya-local-manager-panel", TuyaLocalManagerPanel);
+}

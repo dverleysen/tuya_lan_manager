@@ -145,8 +145,8 @@ class CloudSource:
         manager.update_device_cache()
         return manager
 
-    async def async_get_devices(self, refresh: bool = False) -> list[dict[str, Any]]:
-        """Return all cloud devices as plain dicts."""
+    async def async_get_manager(self, refresh: bool = False) -> Any:
+        """Return the tuya_sharing Manager in use."""
         if self.mode == SOURCE_QR:
             if self._own_manager is None:
                 try:
@@ -155,10 +155,24 @@ class CloudSource:
                     raise CloudSourceError(f"Tuya cloud login failed: {err}") from err
             elif refresh:
                 await self.hass.async_add_executor_job(self._own_manager.update_device_cache)
-            manager = self._own_manager
-        else:
-            manager = self._tuya_manager()
+            return self._own_manager
+        return self._tuya_manager()
 
+    async def async_send_commands(self, dev_id: str, commands: list[dict[str, Any]]) -> None:
+        """Cloud fallback for commands."""
+        manager = await self.async_get_manager()
+        await self.hass.async_add_executor_job(manager.send_commands, dev_id, commands)
+
+    async def async_cloud_device(self, dev_id: str) -> Any:
+        try:
+            manager = await self.async_get_manager()
+        except CloudSourceError:
+            return None
+        return manager.device_map.get(dev_id)
+
+    async def async_get_devices(self, refresh: bool = False) -> list[dict[str, Any]]:
+        """Return all cloud devices as plain dicts."""
+        manager = await self.async_get_manager(refresh)
         devices = []
         for device in list(manager.device_map.values()):
             try:
