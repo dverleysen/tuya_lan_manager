@@ -34,6 +34,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_ip)
     websocket_api.async_register_command(hass, ws_export)
     websocket_api.async_register_command(hass, ws_local_control)
+    websocket_api.async_register_command(hass, ws_local_control_many)
     websocket_api.async_register_command(hass, ws_switch_test)
     websocket_api.async_register_command(hass, ws_deep_scan_progress)
 
@@ -170,3 +171,14 @@ def ws_deep_scan_progress(hass: HomeAssistant, connection: websocket_api.ActiveC
     """Progress of a running deep scan, polled by the panel."""
     hub = _hub(hass)
     connection.send_result(msg["id"], {"running": hub.deep_scan_running, **hub.deep_scan_progress})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/local_control_many", vol.Required("device_ids"): [str]}
+)
+@websocket_api.async_response
+async def ws_local_control_many(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Put several devices under local control at once (one reload)."""
+    count = await _hub(hass).async_enable_local_many(msg["device_ids"])
+    connection.send_result(msg["id"], {"count": count})

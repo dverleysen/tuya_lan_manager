@@ -202,6 +202,15 @@ class LocalManagerHub:
         self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
 
     @callback
+    async def async_enable_local_many(self, dev_ids: list[str]) -> int:
+        """Put several devices under local control with a single reload."""
+        for dev_id in dev_ids:
+            self.store.update(dev_id, local_control=True)
+        if dev_ids:
+            await self.store.async_save()
+            self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
+        return len(dev_ids)
+
     def _on_discovered(self, dev_id: str, record: dict[str, Any]) -> None:
         stored = self.store.get(dev_id)
         if stored.get("ip") != record["ip"] or stored.get("version") != record["version"]:

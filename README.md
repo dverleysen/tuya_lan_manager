@@ -88,6 +88,10 @@ Open **Tuya LAN Manager** in the sidebar. You get one row per Tuya device. On a 
 | Local | ✔ reachable locally · ● IP found, not tested · ✖ error · ? not seen · 🔋 sleeping battery device |
 | Control | **Use local control** / **Back to cloud**, connection status, **Test without cloud** |
 
+**Getting started card.** Shows the four steps (load from cloud → find on LAN → test → local control), each with its live status and the button for that step. It includes **All local**, which switches every device that answers locally in one go. The card hides itself when every reachable device is local, and comes back when a new device needs attention. ✕ hides it until something changes.
+
+**? (Help).** Explains how it works, what each symbol means and what to do in common situations (new device, re-paired device, new IP, device not found).
+
 Toolbar:
 
 - **Refresh cloud**: reloads names, keys and datapoints from the Tuya integration. Use it after pairing a new device or re-pairing an old one.

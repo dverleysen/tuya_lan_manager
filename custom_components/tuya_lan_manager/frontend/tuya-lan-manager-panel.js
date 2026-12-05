@@ -107,6 +107,28 @@ const I18N = {
     pg_test: "Testing devices locally",
     pg_test_detail: "{name} · {i} of {n}",
     dismiss: "Dismiss",
+    help: "Help",
+    help_close: "Close",
+    gs_title: "Getting started",
+    gs_intro: "Four steps to move your Tuya devices from the cloud to your own network.",
+    gs_hide: "Hide",
+    gs_done_all: "All reachable devices are controlled locally.",
+    gs1_t: "Load devices from the Tuya cloud",
+    gs1_d: "{n} devices, {keys} with a local key",
+    gs1_d0: "No devices loaded yet",
+    gs2_t: "Find the devices on your LAN",
+    gs2_d: "{ip} of {n} devices have a LAN IP",
+    gs2_dmiss: "{ip} of {n} devices have a LAN IP · {miss} online in the cloud but not found: try Deep scan",
+    gs3_t: "Test local access",
+    gs3_d: "{ok} answer locally · {err} failed · {untested} not tested yet",
+    gs4_t: "Switch to local control",
+    gs4_d: "{local} devices local · {todo} ready to switch",
+    gs4_btn: "All local ({n})",
+    gs_all_title: "Switch {n} devices to local control",
+    gs_all_text: "These devices answer locally and will take over their existing entity IDs:\n\n{names}\n\nThe cloud entities are kept but disabled. You can undo this per device with Back to cloud.",
+    gs_all_ok: "Switch {n} to local",
+    pg_all_local: "Switching {n} devices to local control",
+    msg_all_local: "{n} devices are now controlled locally.",
     msg_done: "Done: {ok} of {n} tested devices answer locally.",
     prompt_ip: "LAN IP for {name}. Leave empty to use the address found by the scan.",
     dlg_ip_title: "Set LAN IP",
@@ -239,6 +261,28 @@ const I18N = {
     pg_test: "Apparaten lokaal testen",
     pg_test_detail: "{name} · {i} van {n}",
     dismiss: "Sluiten",
+    help: "Help",
+    help_close: "Sluiten",
+    gs_title: "Aan de slag",
+    gs_intro: "Vier stappen om je Tuya-toestellen van de cloud naar je eigen netwerk te brengen.",
+    gs_hide: "Verbergen",
+    gs_done_all: "Alle bereikbare toestellen worden lokaal bediend.",
+    gs1_t: "Toestellen laden uit de Tuya-cloud",
+    gs1_d: "{n} toestellen, {keys} met een local key",
+    gs1_d0: "Nog geen toestellen geladen",
+    gs2_t: "Toestellen vinden op je LAN",
+    gs2_d: "{ip} van {n} toestellen hebben een LAN-IP",
+    gs2_dmiss: "{ip} van {n} toestellen hebben een LAN-IP · {miss} online in de cloud maar niet gevonden: probeer Diepe scan",
+    gs3_t: "Lokale toegang testen",
+    gs3_d: "{ok} antwoorden lokaal · {err} mislukt · {untested} nog niet getest",
+    gs4_t: "Overschakelen naar lokale bediening",
+    gs4_d: "{local} toestellen lokaal · {todo} klaar om over te schakelen",
+    gs4_btn: "Alles lokaal ({n})",
+    gs_all_title: "{n} toestellen lokaal bedienen",
+    gs_all_text: "Deze toestellen antwoorden lokaal en nemen hun bestaande entity-ID's over:\n\n{names}\n\nDe cloud-entities blijven bestaan, maar worden uitgeschakeld. Per toestel maak je dit ongedaan met Terug naar cloud.",
+    gs_all_ok: "{n} lokaal zetten",
+    pg_all_local: "{n} toestellen overschakelen naar lokale bediening",
+    msg_all_local: "{n} toestellen worden nu lokaal bediend.",
     msg_done: "Klaar: {ok} van {n} geteste apparaten antwoorden lokaal.",
     prompt_ip: "LAN-IP voor {name}. Laat leeg om het adres uit de scan te gebruiken.",
     dlg_ip_title: "LAN-IP instellen",
@@ -271,6 +315,108 @@ const I18N = {
   },
 };
 
+/* Help content. Each section: title, optional paragraphs (p), optional term list (dl: [term, text]). */
+const HELP = {
+  en: [
+    {
+      title: "How it works",
+      p: [
+        "Tuya devices normally get every command through the Tuya cloud. Most of them also accept commands directly on your network (TCP port 6668), if you know their local key.",
+        "The cloud is only needed to pair devices in the Smart Life app and to fetch their local keys. Day-to-day control goes over your LAN, typically in 0.2–0.4 s.",
+      ],
+    },
+    {
+      title: "How to get started",
+      dl: [
+        ["1. Refresh cloud", "Loads your devices and their local keys from Home Assistant's Tuya integration."],
+        ["2. Scan LAN", "Listens for device broadcasts to learn each IP address and protocol version. Use Deep scan for devices that don't broadcast."],
+        ["3. Test", "Reads each device's status locally with its key. ✔ means it works without the cloud."],
+        ["4. Use local control", "Per device, or with All local in the Getting started card."],
+      ],
+    },
+    {
+      title: "What Use local control changes",
+      p: [
+        "The local entities take over the existing entity IDs, names, icons, areas and aliases, so automations and dashboards keep working.",
+        "Local entities get the label Tuya Local and the attribute connection (local, cloud_fallback or offline). The cloud entities are renamed to …_cloud, disabled and labelled Tuya Cloud.",
+        "If the LAN link drops, the device falls back to the cloud until the link is back. Back to cloud undoes everything.",
+      ],
+    },
+    {
+      title: "What the symbols mean",
+      dl: [
+        ["✔ Local OK", "The device answered locally with its key."],
+        ["● IP found", "The device was seen on the LAN but hasn't been tested yet."],
+        ["✖ Failed", "Not reachable or the key doesn't match. Open the row (▸) for the error."],
+        ["? Not seen", "No IP known. Try Deep scan, or set the IP with ✎."],
+        ["🔋 Sleeping", "Battery devices sleep and are rarely reachable locally."],
+        ["● connected locally", "Under local control, connection is up."],
+        ["☁ cloud fallback", "Under local control, but the LAN link is down: the cloud is used meanwhile."],
+      ],
+    },
+    {
+      title: "Common situations",
+      dl: [
+        ["New device", "Pair it in the Smart Life app, then Refresh cloud → Scan LAN → Test → Use local control."],
+        ["Device re-paired", "Its local key has changed: Refresh cloud, then test again."],
+        ["Device got a new IP", "Run Scan LAN or set the IP with ✎. A DHCP reservation in your router avoids this."],
+        ["Device not found", "Use Deep scan. If it is in another VLAN, set the IP by hand."],
+        ["Test without cloud", "Switches a device off and on over the LAN only, as proof that local control works. Whatever is plugged in briefly loses power."],
+        ["Removing the integration", "Press Back to cloud for every local device first."],
+      ],
+    },
+  ],
+  nl: [
+    {
+      title: "Hoe het werkt",
+      p: [
+        "Tuya-toestellen krijgen normaal elk commando via de Tuya-cloud. De meeste aanvaarden ook rechtstreeks commando's op je eigen netwerk (TCP-poort 6668), als je hun local key kent.",
+        "De cloud is alleen nodig om toestellen te koppelen in de Smart Life-app en om hun local keys op te halen. Het dagelijks bedienen gebeurt via je LAN, meestal in 0,2–0,4 s.",
+      ],
+    },
+    {
+      title: "Hoe begin je",
+      dl: [
+        ["1. Vernieuw cloud", "Laadt je toestellen en hun local keys uit de Tuya-integratie van Home Assistant."],
+        ["2. Scan LAN", "Luistert naar broadcasts van toestellen om hun IP-adres en protocolversie te leren. Gebruik Diepe scan voor toestellen die geen broadcast sturen."],
+        ["3. Testen", "Leest de status van elk toestel lokaal uit met zijn key. ✔ betekent dat het zonder cloud werkt."],
+        ["4. Lokaal bedienen", "Per toestel, of met Alles lokaal in de kaart Aan de slag."],
+      ],
+    },
+    {
+      title: "Wat Lokaal bedienen verandert",
+      p: [
+        "De lokale entities nemen de bestaande entity-ID's, namen, iconen, ruimtes en aliassen over. Automatiseringen en dashboards blijven dus werken.",
+        "Lokale entities krijgen het label Tuya Local en het attribuut connection (local, cloud_fallback of offline). De cloud-entities worden hernoemd naar …_cloud, uitgeschakeld en krijgen het label Tuya Cloud.",
+        "Valt de LAN-verbinding weg, dan gebruikt het toestel de cloud tot de verbinding terug is. Terug naar cloud maakt alles ongedaan.",
+      ],
+    },
+    {
+      title: "Wat de symbolen betekenen",
+      dl: [
+        ["✔ Lokaal OK", "Het toestel antwoordde lokaal met zijn key."],
+        ["● IP gevonden", "Het toestel is gezien op het LAN, maar nog niet getest."],
+        ["✖ Mislukt", "Niet bereikbaar of de key klopt niet. Open de rij (▸) voor de foutmelding."],
+        ["? Niet gezien", "Geen IP gekend. Probeer Diepe scan, of vul het IP in met ✎."],
+        ["🔋 Slapend", "Toestellen op batterij slapen en zijn zelden lokaal bereikbaar."],
+        ["● lokaal verbonden", "Onder lokale bediening, de verbinding staat."],
+        ["☁ cloud als terugval", "Onder lokale bediening, maar de LAN-verbinding is weg: intussen wordt de cloud gebruikt."],
+      ],
+    },
+    {
+      title: "Veelvoorkomende situaties",
+      dl: [
+        ["Nieuw toestel", "Koppel het in de Smart Life-app, daarna Vernieuw cloud → Scan LAN → Testen → Lokaal bedienen."],
+        ["Toestel opnieuw gekoppeld", "De local key is veranderd: Vernieuw cloud en test opnieuw."],
+        ["Toestel kreeg een nieuw IP", "Doe Scan LAN of vul het IP in met ✎. Een vast IP (DHCP-reservatie) in je router voorkomt dit."],
+        ["Toestel niet gevonden", "Gebruik Diepe scan. Zit het in een ander VLAN, vul het IP dan zelf in."],
+        ["Test zonder cloud", "Schakelt een toestel uit en weer aan, enkel via het LAN, als bewijs dat lokale bediening werkt. Wat erop aangesloten is, verliest even stroom."],
+        ["Integratie verwijderen", "Druk eerst bij elk lokaal toestel op Terug naar cloud."],
+      ],
+    },
+  ],
+};
+
 const STATE_ICON = {
   ok: ["✔", "ok"],
   error: ["✖", "err"],
@@ -299,6 +445,158 @@ class TuyaLanManagerPanel extends HTMLElement {
     this._lang = "en";
     this._dlg = null;
     this._progress = null;
+  }
+
+  /* ---------- getting started ---------- */
+  _gsSteps() {
+    const devs = this._devices.filter((d) => !d.sub);
+    const cand = devs.filter((d) => d.local_key && !d.local.sleepy);
+    const withIp = cand.filter((d) => d.local.ip).length;
+    const missing = cand.filter((d) => !d.local.ip && d.online).length;
+    const ok = devs.filter((d) => d.local.state === "ok").length;
+    const err = devs.filter((d) => d.local.state === "error" && !d.local.sleepy).length;
+    const untested = devs.filter((d) => d.local.state === "found" && !d.local.sleepy).length;
+    const local = devs.filter((d) => d.local.local_control).length;
+    const ready = devs.filter((d) => d.local.state === "ok" && d.local.supported.length && !d.local.local_control);
+    const keys = devs.filter((d) => d.local_key).length;
+    const t = this._t.bind(this);
+    return [
+      {
+        done: devs.length > 0 && keys > 0,
+        title: t("gs1_t"),
+        detail: devs.length ? t("gs1_d", { n: devs.length, keys }) : t("gs1_d0"),
+        act: "refresh",
+        btn: t("btn_refresh"),
+      },
+      {
+        done: withIp > 0 && missing === 0,
+        title: t("gs2_t"),
+        detail: t(missing ? "gs2_dmiss" : "gs2_d", { ip: withIp, n: cand.length, miss: missing }),
+        act: missing && withIp ? "deep" : "scan",
+        btn: t(missing && withIp ? "btn_deep" : "btn_scan"),
+      },
+      {
+        done: ok > 0 && untested === 0,
+        title: t("gs3_t"),
+        detail: t("gs3_d", { ok, err, untested }),
+        act: "probe-all",
+        btn: t("btn_probe_all"),
+      },
+      {
+        done: local > 0 && ready.length === 0,
+        title: t("gs4_t"),
+        detail: t("gs4_d", { local, todo: ready.length }),
+        act: "all-local",
+        btn: t("gs4_btn", { n: ready.length }),
+        ready,
+      },
+    ];
+  }
+
+  _gsSignature(steps) {
+    return steps.map((s) => (s.done ? "1" : "0") + s.detail).join("|");
+  }
+
+  _gsHtml() {
+    if (!this._status) return ""; // not loaded yet
+    const steps = this._gsSteps();
+    if (steps.every((s) => s.done)) return "";
+    if (localStorage.getItem("tuya_lan_manager_gs_hidden") === this._gsSignature(steps)) return "";
+    const t = this._t.bind(this);
+    const current = steps.findIndex((s) => !s.done);
+    const busy = !!this._progress;
+    return `
+      <section class="gs" aria-labelledby="gs-title">
+        <div class="gs-head">
+          <div>
+            <h2 id="gs-title">${esc(t("gs_title"))}</h2>
+            <div class="sub">${esc(t("gs_intro"))}</div>
+          </div>
+          <button class="link gs-help" data-act="help">${esc(t("help"))}</button>
+          <button class="icon" data-act="gs-hide" title="${esc(t("gs_hide"))}" aria-label="${esc(t("gs_hide"))}">✕</button>
+        </div>
+        <ol class="gs-steps">
+          ${steps
+            .map(
+              (s, i) => `
+            <li class="${s.done ? "done" : i === current ? "current" : ""}">
+              <span class="gs-num" aria-hidden="true">${s.done ? "✓" : i + 1}</span>
+              <div class="gs-txt">
+                <div class="gs-t">${esc(s.title)}</div>
+                <div class="sub">${esc(s.detail)}</div>
+              </div>
+              ${
+                s.done || (s.act === "all-local" && !s.ready.length)
+                  ? ""
+                  : `<button class="${i === current ? "primary" : ""}" data-act="${s.act}" ${busy ? "disabled" : ""}>${esc(s.btn)}</button>`
+              }
+            </li>`
+            )
+            .join("")}
+        </ol>
+      </section>`;
+  }
+
+  _gsHide() {
+    localStorage.setItem("tuya_lan_manager_gs_hidden", this._gsSignature(this._gsSteps()));
+    this._render();
+  }
+
+  async _allLocal() {
+    const ready = this._gsSteps()[3].ready;
+    if (!ready.length) return;
+    const n = ready.length;
+    const ok = await this._dialog({
+      title: this._t("gs_all_title", { n }),
+      html: this._t("gs_all_text", { n, names: "@@NAMES@@" })
+        .split(/\n\s*\n/)
+        .map((p) =>
+          p.trim() === "@@NAMES@@"
+            ? `<ul class="names">${ready.map((d) => `<li>${esc(d.name)}</li>`).join("")}</ul>`
+            : `<p>${esc(p)}</p>`
+        )
+        .join(""),
+      ok: this._t("gs_all_ok", { n }),
+    });
+    if (!ok) return;
+    this._setMsg("");
+    this._progressStart(this._t("pg_all_local", { n }), "", null);
+    let err = null;
+    try {
+      await this._ws("local_control_many", { device_ids: ready.map((d) => d.id) });
+      // the integration reloads once; give the local connections time to come up
+      await new Promise((r) => setTimeout(r, 8000));
+    } catch (e) {
+      err = e;
+    }
+    this._progressEnd();
+    await this._load(false);
+    if (err) this._setMsg(this._t("msg_error", { e: this._err(err) }), true);
+    else this._setMsg(this._t("msg_all_local", { n }), "success");
+  }
+
+  /* ---------- help ---------- */
+  _help() {
+    const sections = HELP[this._lang] || HELP.en;
+    const html = sections
+      .map(
+        (s) => `
+        <h3>${esc(s.title)}</h3>
+        ${(s.p || []).map((p) => `<p>${esc(p)}</p>`).join("")}
+        ${
+          s.dl
+            ? `<dl>${s.dl.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`
+            : ""
+        }`
+      )
+      .join("");
+    this._dialog({
+      title: this._t("title") + " – " + this._t("help"),
+      html: `<div class="help">${html}</div>`,
+      ok: this._t("help_close"),
+      cancel: false,
+      wide: true,
+    });
   }
 
   /* ---------- progress card ---------- */
@@ -345,18 +643,21 @@ class TuyaLanManagerPanel extends HTMLElement {
    * In-panel dialog (instead of the browser's confirm/prompt).
    * Resolves to true (confirm), the entered string (with input), or null (cancelled).
    */
-  _dialog({ title, text, ok, danger = false, input = null }) {
+  _dialog({ title, text = "", html = null, ok, danger = false, input = null, cancel = true, wide = false }) {
     return new Promise((resolve) => {
       const t = this._t.bind(this);
       const el = document.createElement("div");
       el.className = "dlg-backdrop";
       el.innerHTML = `
-        <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+        <div class="dlg ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
           <h2 id="dlg-title">${esc(title)}</h2>
-          <div class="dlg-body">${String(text)
-            .split(/\n\s*\n/)
-            .map((p) => `<p>${esc(p)}</p>`)
-            .join("")}</div>
+          <div class="dlg-body">${
+            html ??
+            String(text)
+              .split(/\n\s*\n/)
+              .map((p) => `<p>${esc(p)}</p>`)
+              .join("")
+          }</div>
           ${
             input
               ? `<input class="dlg-input" type="text" inputmode="decimal" autocomplete="off"
@@ -365,7 +666,7 @@ class TuyaLanManagerPanel extends HTMLElement {
               : ""
           }
           <div class="dlg-actions">
-            <button class="dlg-cancel">${esc(t("dlg_cancel"))}</button>
+            ${cancel ? `<button class="dlg-cancel">${esc(t("dlg_cancel"))}</button>` : ""}
             <button class="primary dlg-ok ${danger ? "danger" : ""}">${esc(ok)}</button>
           </div>
         </div>`;
@@ -399,7 +700,7 @@ class TuyaLanManagerPanel extends HTMLElement {
       el.addEventListener("click", (e) => {
         if (e.target === el) close(null);
       });
-      el.querySelector(".dlg-cancel").addEventListener("click", () => close(null));
+      el.querySelector(".dlg-cancel")?.addEventListener("click", () => close(null));
       el.querySelector(".dlg-ok").addEventListener("click", submit);
       document.addEventListener("keydown", onKey, true);
       this._dlg = el;
@@ -844,8 +1145,10 @@ class TuyaLanManagerPanel extends HTMLElement {
         <button data-act="deep" title="${esc(t("deep_tip"))}" ${this._progress ? "disabled" : ""}>${esc(t("btn_deep"))}</button>
         <button data-act="probe-all" ${this._progress ? "disabled" : ""}>${esc(t("btn_probe_all"))}</button>
         <button data-act="export">${esc(t("btn_export"))}</button>
+        <button class="help-btn" data-act="help" title="${esc(t("help"))}" aria-label="${esc(t("help"))}">?</button>
       </div>
       <div class="content">
+        ${this._gsHtml()}
         <div class="summary">
           <span><b>${this._devices.length}</b> ${esc(t("sum_devices"))}</span>
           <span class="state ok">✔ ${count("ok")} ${esc(t("sum_ok"))}</span>
@@ -925,6 +1228,12 @@ class TuyaLanManagerPanel extends HTMLElement {
         return this._probeAll();
       case "export":
         return this._export();
+      case "help":
+        return this._help();
+      case "gs-hide":
+        return this._gsHide();
+      case "all-local":
+        return this._allLocal();
       case "dismiss":
         return this._setMsg("");
       case "filter":
@@ -1039,6 +1348,43 @@ const STYLE = `
   .dlg-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; flex-wrap:wrap; }
   .dlg-actions button { padding:8px 16px; }
   button.primary.danger { background:var(--warning-color, #ef6c00); border-color:var(--warning-color, #ef6c00); }
+  /* Getting started card */
+  .gs { background:var(--card-background-color); border-radius:var(--ha-card-border-radius, 12px);
+    box-shadow:var(--ha-card-box-shadow, 0 1px 2px rgba(0,0,0,.15)); padding:16px; margin-bottom:12px; }
+  .gs-head { display:flex; align-items:flex-start; gap:8px; margin-bottom:12px; }
+  .gs-head > div { flex:1; min-width:0; }
+  .gs h2 { margin:0 0 2px; font-size:18px; font-weight:400; }
+  .gs-help { font-size:13px; padding:4px 6px; }
+  .gs-steps { list-style:none; margin:0; padding:0; display:grid; gap:2px; }
+  .gs-steps li { display:flex; align-items:center; gap:12px; padding:8px; border-radius:8px; }
+  .gs-steps li.current { background:color-mix(in srgb, var(--primary-color) 9%, transparent); }
+  .gs-num { flex:none; width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center;
+    justify-content:center; font-size:13px; font-weight:500; color:var(--secondary-text-color);
+    border:1.5px solid var(--divider-color); box-sizing:border-box; }
+  .gs-steps li.current .gs-num { border-color:var(--primary-color); color:var(--primary-color); }
+  .gs-steps li.done .gs-num { background:var(--success-color, #43a047); border-color:var(--success-color, #43a047); color:#fff; }
+  .gs-steps li.done .gs-t { color:var(--secondary-text-color); }
+  .gs-txt { flex:1; min-width:0; }
+  .gs-t { font-size:14px; font-weight:500; }
+  .gs-steps button { flex:none; }
+  @container (max-width: 520px) {
+    .gs-steps li { flex-wrap:wrap; }
+    .gs-steps li button { margin-left:38px; }
+  }
+
+  /* Help button + help dialog */
+  .toolbar button.help-btn { width:32px; height:32px; padding:0; border-radius:50%; font-weight:700; font-size:15px; flex:none; }
+  .dlg.wide { max-width:640px; }
+  .help h3 { font-size:15px; font-weight:500; margin:18px 0 6px; color:var(--primary-text-color); }
+  .help h3:first-child { margin-top:0; }
+  .help dl { margin:0 0 4px; display:grid; grid-template-columns:minmax(120px, 34%) 1fr; gap:6px 14px; font-size:14px; }
+  .help dt { font-weight:500; color:var(--primary-text-color); }
+  .help dd { margin:0; color:var(--secondary-text-color); line-height:1.4; }
+  @media (max-width: 520px) {
+    .help dl { grid-template-columns:1fr; gap:0; }
+    .help dd { margin-bottom:8px; }
+  }
+  .dlg-body ul.names { margin:0 0 10px; padding-left:20px; font-size:14px; max-height:30vh; overflow:auto; }
   .lcbtns { display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; }
   code.id, .c-key code { word-break:break-all; }
 
