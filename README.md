@@ -45,13 +45,24 @@ Tuya LAN Manager collects these four for every device and then talks to the devi
 
 ## Installation
 
-### Option A: HACS (custom repository)
+### Option A: Marketplace (Home Assistant 2026.11 or newer)
+
+Since 2026.11, HACS is built into Home Assistant as the **Marketplace**.
+
+1. **Settings → Marketplace → Add from link**, and enter `https://github.com/dverleysen/tuya_lan_manager`.
+   The first time, the Marketplace asks you to connect GitHub (device sign-in; it only reads public information).
+2. Open **Tuya LAN Manager** → **Download**.
+3. **Restart Home Assistant.**
+
+Inclusion in the default Marketplace list has been requested ([hacs/default#15670](https://github.com/hacs/default/pull/15670)). Once it is merged, you can find it by searching under **Browse**, without the link.
+
+### Option B: HACS (Home Assistant before 2026.11)
 
 1. HACS → ⋮ → **Custom repositories** → add `https://github.com/dverleysen/tuya_lan_manager`, category **Integration**.
 2. Search for **Tuya LAN Manager** → **Download**.
 3. **Restart Home Assistant.**
 
-### Option B: Manual
+### Option C: Manual
 
 1. Copy `custom_components/tuya_lan_manager` into `/config/custom_components/`.
 2. **Restart Home Assistant.**
@@ -199,7 +210,7 @@ Other types are listed in the panel but show *Not supported yet*. Battery-powere
 Not happy with it? Removing the integration puts everything back the way it was.
 
 1. Settings → Devices & services → Tuya LAN Manager → ⋮ → **Delete**.
-2. Optionally remove it in HACS, or delete `custom_components/tuya_lan_manager`, and restart.
+2. Optionally uninstall it in the Marketplace (Settings → Marketplace → **Installed**) or in HACS, or delete `custom_components/tuya_lan_manager`, and restart.
 
 What **Delete** does automatically:
 
