@@ -1,13 +1,189 @@
 // Tuya Local Manager panel – plain web component, no build step.
 const DOMAIN = "tuya_local_manager";
 
-const STATE_LABEL = {
-  ok: ["✔", "Lokaal OK", "ok"],
-  error: ["✖", "Test mislukt", "err"],
-  found: ["●", "IP gevonden, nog niet getest", "found"],
-  sleepy: ["🔋", "Batterij/slapend – zelden lokaal", "muted"],
-  sub: ["⛓", "Sub-device (via gateway)", "muted"],
-  unknown: ["?", "Niet gezien op LAN", "warn"],
+// ---------------------------------------------------------------------------
+// Translations. English is the fallback; the language follows Home Assistant.
+// ---------------------------------------------------------------------------
+const I18N = {
+  en: {
+    title: "Tuya Local",
+    btn_refresh: "Refresh cloud",
+    btn_scan: "Scan LAN",
+    btn_probe_all: "Test all",
+    btn_export: "Export JSON",
+    btn_probe: "Test locally",
+    btn_config: "Copy config",
+    tip_reveal: "Show/hide",
+    tip_copy: "Copy",
+    tip_ip: "Set IP manually",
+    col_device: "Device",
+    col_cloud: "Cloud",
+    col_id: "Device ID",
+    col_key: "Local key",
+    col_ip: "LAN IP",
+    col_version: "Protocol",
+    col_local: "Local",
+    st_ok: "Local OK",
+    st_error: "Test failed",
+    st_found: "IP found, not tested yet",
+    st_sleepy: "Battery/sleeping – rarely local",
+    st_sub: "Sub-device (via gateway)",
+    st_unknown: "Not seen on LAN",
+    sum_devices: "devices",
+    sum_ok: "local OK",
+    sum_found: "IP found",
+    sum_error: "failed",
+    sum_unknown: "not seen",
+    sum_sleepy: "sleeping",
+    sum_source: "source",
+    src_qr: "own login",
+    src_tuya: "Tuya integration",
+    sum_broadcasts: "broadcasts seen",
+    online: "online",
+    offline: "offline",
+    manual: "manual",
+    seen: "seen {ago}",
+    ago_s: "{n}s ago",
+    ago_m: "{n} min ago",
+    ago_h: "{n} h ago",
+    ago_d: "{n} d ago",
+    search: "Search name, ID, IP…",
+    f_all: "All",
+    f_ok: "Local OK",
+    f_problems: "Problems",
+    no_devices: "No devices.",
+    foot: "Local keys change when you re-pair a device in the app. Refresh the cloud data when that happens.",
+    port_warn:
+      "UDP ports in use: {ports}. Is localtuya or tuya-local already running? Discovery is limited then; you can enter IPs manually.",
+    msg_loading: "Loading…",
+    msg_refreshing: "Refreshing cloud data…",
+    msg_error: "Error: {e}",
+    msg_scanning: "Scanning LAN (12 s)… devices broadcast every ~5 s.",
+    msg_scan_error: "Scan error: {e}",
+    msg_probe_ok: "Test {name}: OK (v{version}, {ms} ms)",
+    msg_probe_fail: "Test {name}: {error}",
+    msg_probe_error: "Test error: {e}",
+    msg_testing: "Testing: {name} ({i}/{n})",
+    msg_done: "Done: {ok} of {n} tested devices answer locally.",
+    prompt_ip: "LAN IP for {name} (empty = automatic):",
+    msg_export: "The export contains local keys – keep the file safe.",
+    msg_export_error: "Export error: {e}",
+    msg_copied: "{what} copied.",
+    msg_copy_denied: "Copying is not allowed by the browser.",
+    what_key: "Local key",
+    what_id: "Device ID",
+    what_config: "Config",
+    d_last_test: "Last test:",
+    d_version: "version {v}, {ms} ms",
+    d_not_tested: "not tested yet",
+    d_cloud_ip: "Cloud IP (public):",
+    d_product: "Product ID:",
+    d_support_local: "Tuya reports local support:",
+    yes: "yes",
+    no_unknown: "no/unknown",
+    d_node: "Node ID:",
+    d_via_gw: "(controlled via gateway)",
+    d_dp: "DP",
+    d_code: "Code",
+    d_type: "Type",
+    d_cloud_val: "Cloud value",
+    d_local_val: "Local value",
+    d_no_mapping: "No DP mapping received from the cloud. After a successful local test you see the raw DPs: {dps}",
+  },
+  nl: {
+    title: "Tuya Local",
+    btn_refresh: "Vernieuw cloud",
+    btn_scan: "Scan LAN",
+    btn_probe_all: "Test alles",
+    btn_export: "Exporteer JSON",
+    btn_probe: "Test lokaal",
+    btn_config: "Kopieer config",
+    tip_reveal: "Toon/verberg",
+    tip_copy: "Kopieer",
+    tip_ip: "IP manueel instellen",
+    col_device: "Apparaat",
+    col_cloud: "Cloud",
+    col_id: "Device ID",
+    col_key: "Local key",
+    col_ip: "LAN-IP",
+    col_version: "Protocol",
+    col_local: "Lokaal",
+    st_ok: "Lokaal OK",
+    st_error: "Test mislukt",
+    st_found: "IP gevonden, nog niet getest",
+    st_sleepy: "Batterij/slapend – zelden lokaal",
+    st_sub: "Sub-device (via gateway)",
+    st_unknown: "Niet gezien op LAN",
+    sum_devices: "apparaten",
+    sum_ok: "lokaal OK",
+    sum_found: "IP gevonden",
+    sum_error: "mislukt",
+    sum_unknown: "niet gezien",
+    sum_sleepy: "slapend",
+    sum_source: "bron",
+    src_qr: "eigen login",
+    src_tuya: "Tuya-integratie",
+    sum_broadcasts: "broadcasts gezien",
+    online: "online",
+    offline: "offline",
+    manual: "manueel",
+    seen: "gezien {ago}",
+    ago_s: "{n}s geleden",
+    ago_m: "{n} min geleden",
+    ago_h: "{n} u geleden",
+    ago_d: "{n} d geleden",
+    search: "Zoek naam, ID, IP…",
+    f_all: "Alles",
+    f_ok: "Lokaal OK",
+    f_problems: "Problemen",
+    no_devices: "Geen apparaten.",
+    foot: "Local keys veranderen wanneer je een apparaat opnieuw koppelt in de app. Vernieuw dan de cloudgegevens.",
+    port_warn:
+      "UDP-poorten bezet: {ports}. Draait localtuya of tuya-local al? Discovery werkt dan beperkt; je kan IP's manueel invullen.",
+    msg_loading: "Laden…",
+    msg_refreshing: "Cloudgegevens vernieuwen…",
+    msg_error: "Fout: {e}",
+    msg_scanning: "LAN scannen (12 s)… apparaten sturen elke ~5 s een broadcast.",
+    msg_scan_error: "Scan fout: {e}",
+    msg_probe_ok: "Test {name}: OK (v{version}, {ms} ms)",
+    msg_probe_fail: "Test {name}: {error}",
+    msg_probe_error: "Test fout: {e}",
+    msg_testing: "Testen: {name} ({i}/{n})",
+    msg_done: "Klaar: {ok} van {n} geteste apparaten antwoorden lokaal.",
+    prompt_ip: "LAN-IP voor {name} (leeg = automatisch):",
+    msg_export: "Export bevat local keys – bewaar het bestand veilig.",
+    msg_export_error: "Export fout: {e}",
+    msg_copied: "{what} gekopieerd.",
+    msg_copy_denied: "Kopiëren niet toegestaan door de browser.",
+    what_key: "Local key",
+    what_id: "Device ID",
+    what_config: "Config",
+    d_last_test: "Laatste test:",
+    d_version: "versie {v}, {ms} ms",
+    d_not_tested: "nog niet getest",
+    d_cloud_ip: "Cloud-IP (publiek):",
+    d_product: "Product ID:",
+    d_support_local: "Tuya meldt lokale ondersteuning:",
+    yes: "ja",
+    no_unknown: "nee/onbekend",
+    d_node: "Node ID:",
+    d_via_gw: "(bediening via gateway)",
+    d_dp: "DP",
+    d_code: "Code",
+    d_type: "Type",
+    d_cloud_val: "Cloud-waarde",
+    d_local_val: "Lokale waarde",
+    d_no_mapping: "Geen DP-mapping van de cloud ontvangen. Na een geslaagde lokale test zie je de ruwe DP's: {dps}",
+  },
+};
+
+const STATE_ICON = {
+  ok: ["✔", "ok"],
+  error: ["✖", "err"],
+  found: ["●", "found"],
+  sleepy: ["🔋", "muted"],
+  sub: ["⛓", "muted"],
+  unknown: ["?", "warn"],
 };
 
 const esc = (s) =>
@@ -26,13 +202,19 @@ class TuyaLocalManagerPanel extends HTMLElement {
     this._busy = new Set();
     this._message = "";
     this._loaded = false;
+    this._lang = "en";
   }
 
   set hass(hass) {
     this._hass = hass;
+    const lang = this._pickLang(hass);
+    const langChanged = lang !== this._lang;
+    this._lang = lang;
     if (!this._loaded) {
       this._loaded = true;
       this._load(false);
+    } else if (langChanged) {
+      this._render();
     }
   }
 
@@ -41,31 +223,46 @@ class TuyaLocalManagerPanel extends HTMLElement {
     this._render();
   }
 
+  _pickLang(hass) {
+    const full = (hass?.locale?.language || hass?.language || "en").toLowerCase();
+    if (I18N[full]) return full;
+    const base = full.split("-")[0];
+    return I18N[base] ? base : "en";
+  }
+
+  _t(key, vars = {}) {
+    const str = I18N[this._lang]?.[key] ?? I18N.en[key] ?? key;
+    return str.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? `{${k}}`));
+  }
+
   async _ws(type, extra = {}) {
     return this._hass.callWS({ type: `${DOMAIN}/${type}`, ...extra });
   }
 
+  _err(e) {
+    return e?.message || e?.code || String(e);
+  }
+
   async _load(refresh) {
-    this._setMsg(refresh ? "Cloudgegevens vernieuwen…" : "Laden…");
+    this._setMsg(this._t(refresh ? "msg_refreshing" : "msg_loading"));
     try {
       const res = await this._ws("devices", { refresh });
       this._devices = res.devices;
       this._status = res.status;
       this._setMsg("");
     } catch (e) {
-      this._setMsg("Fout: " + (e.message || e.code || e), true);
+      this._setMsg(this._t("msg_error", { e: this._err(e) }), true);
     }
     this._render();
   }
 
   async _scan() {
     this._busy.add("scan");
-    this._setMsg("LAN scannen (12 s)… apparaten sturen elke ~5 s een broadcast.");
-    this._render();
+    this._setMsg(this._t("msg_scanning"));
     try {
       await this._ws("scan", { seconds: 12 });
     } catch (e) {
-      this._setMsg("Scan fout: " + (e.message || e), true);
+      this._setMsg(this._t("msg_scan_error", { e: this._err(e) }), true);
     }
     this._busy.delete("scan");
     await this._load(false);
@@ -74,22 +271,29 @@ class TuyaLocalManagerPanel extends HTMLElement {
   async _probe(id) {
     this._busy.add(id);
     this._render();
+    let msg = "";
+    let isErr = false;
     try {
       const r = await this._ws("probe", { device_id: id });
       this._expanded.add(id);
-      if (!r.ok) this._setMsg(`Test ${this._name(id)}: ${r.error}`, true);
-      else this._setMsg(`Test ${this._name(id)}: OK (v${r.version}, ${r.ms} ms)`);
+      if (r.ok) msg = this._t("msg_probe_ok", { name: this._name(id), version: r.version, ms: r.ms });
+      else {
+        msg = this._t("msg_probe_fail", { name: this._name(id), error: r.error });
+        isErr = true;
+      }
     } catch (e) {
-      this._setMsg("Test fout: " + (e.message || e), true);
+      msg = this._t("msg_probe_error", { e: this._err(e) });
+      isErr = true;
     }
     this._busy.delete(id);
     await this._load(false);
+    this._setMsg(msg, isErr);
   }
 
   async _probeAll() {
     const targets = this._devices.filter((d) => d.local.ip && d.local_key);
-    for (const d of targets) {
-      this._setMsg(`Testen: ${d.name} (${targets.indexOf(d) + 1}/${targets.length})`);
+    for (const [i, d] of targets.entries()) {
+      this._setMsg(this._t("msg_testing", { name: d.name, i: i + 1, n: targets.length }));
       this._busy.add(d.id);
       this._render();
       try {
@@ -101,12 +305,12 @@ class TuyaLocalManagerPanel extends HTMLElement {
     }
     await this._load(false);
     const ok = this._devices.filter((d) => d.local.state === "ok").length;
-    this._setMsg(`Klaar: ${ok} van ${targets.length} geteste apparaten antwoorden lokaal.`);
+    this._setMsg(this._t("msg_done", { ok, n: targets.length }));
   }
 
   async _setIp(id) {
     const d = this._devices.find((x) => x.id === id);
-    const ip = prompt(`LAN-IP voor ${d.name} (leeg = automatisch):`, d.local.manual_ip || d.local.ip || "");
+    const ip = prompt(this._t("prompt_ip", { name: d.name }), d.local.manual_ip || d.local.ip || "");
     if (ip === null) return;
     await this._ws("set_ip", { device_id: id, ip });
     await this._load(false);
@@ -121,16 +325,17 @@ class TuyaLocalManagerPanel extends HTMLElement {
       a.download = "tuya-devices.json";
       a.click();
       URL.revokeObjectURL(a.href);
-      this._setMsg("Export bevat local keys – bewaar het bestand veilig.");
+      this._setMsg(this._t("msg_export"));
     } catch (e) {
-      this._setMsg("Export fout: " + (e.message || e), true);
+      this._setMsg(this._t("msg_export_error", { e: this._err(e) }), true);
     }
   }
 
-  _copy(text, what) {
+  _copy(text, whatKey) {
+    const what = this._t(whatKey);
     navigator.clipboard?.writeText(text).then(
-      () => this._setMsg(`${what} gekopieerd.`),
-      () => this._setMsg("Kopiëren niet toegestaan door de browser.", true)
+      () => this._setMsg(this._t("msg_copied", { what })),
+      () => this._setMsg(this._t("msg_copy_denied"), true)
     );
   }
 
@@ -144,7 +349,7 @@ class TuyaLocalManagerPanel extends HTMLElement {
       protocol_version: d.local.version || "auto",
       dps: Object.fromEntries(Object.entries(d.dps).map(([k, v]) => [k, v.code])),
     };
-    this._copy(JSON.stringify(cfg, null, 2), "Config");
+    this._copy(JSON.stringify(cfg, null, 2), "what_config");
   }
 
   _name(id) {
@@ -169,7 +374,10 @@ class TuyaLocalManagerPanel extends HTMLElement {
   }
 
   _row(d) {
-    const [icon, label, cls] = STATE_LABEL[d.local.state] || STATE_LABEL.unknown;
+    const t = this._t.bind(this);
+    const state = STATE_ICON[d.local.state] ? d.local.state : "unknown";
+    const [icon, cls] = STATE_ICON[state];
+    const label = t(`st_${state}`);
     const key = d.local_key
       ? this._revealed.has(d.id)
         ? `<code>${esc(d.local_key)}</code>`
@@ -177,8 +385,10 @@ class TuyaLocalManagerPanel extends HTMLElement {
       : `<span class="muted">—</span>`;
     const busy = this._busy.has(d.id);
     const seen =
-      d.local.last_seen_ago != null ? `<div class="sub">gezien ${this._ago(d.local.last_seen_ago)}</div>` : "";
-    const manual = d.local.manual_ip ? ` <span class="tag">manueel</span>` : "";
+      d.local.last_seen_ago != null
+        ? `<div class="sub">${esc(t("seen", { ago: this._ago(d.local.last_seen_ago) }))}</div>`
+        : "";
+    const manual = d.local.manual_ip ? ` <span class="tag">${esc(t("manual"))}</span>` : "";
     const exp = this._expanded.has(d.id);
     return `
       <tr class="${exp ? "open" : ""}">
@@ -187,25 +397,30 @@ class TuyaLocalManagerPanel extends HTMLElement {
           <b>${esc(d.name)}</b>
           <div class="sub">${esc(d.product_name || "")} · ${esc(d.category)}</div>
         </td>
-        <td><span class="dot ${d.online ? "on" : "off"}"></span>${d.online ? "online" : "offline"}</td>
-        <td><code class="id" title="Kopieer" data-act="copy-id" data-id="${d.id}">${esc(d.id)}</code></td>
+        <td><span class="dot ${d.online ? "on" : "off"}"></span>${esc(t(d.online ? "online" : "offline"))}</td>
+        <td><code class="id" title="${esc(t("tip_copy"))}" data-act="copy-id" data-id="${d.id}">${esc(d.id)}</code></td>
         <td class="nowrap">${key}
-          ${d.local_key ? `<button class="icon" title="Toon/verberg" data-act="reveal" data-id="${d.id}">👁</button>
-          <button class="icon" title="Kopieer" data-act="copy-key" data-id="${d.id}">⧉</button>` : ""}
+          ${
+            d.local_key
+              ? `<button class="icon" title="${esc(t("tip_reveal"))}" data-act="reveal" data-id="${d.id}">👁</button>
+          <button class="icon" title="${esc(t("tip_copy"))}" data-act="copy-key" data-id="${d.id}">⧉</button>`
+              : ""
+          }
         </td>
         <td class="nowrap">${d.local.ip ? `<code>${esc(d.local.ip)}</code>${manual}` : `<span class="muted">—</span>`}
-          <button class="icon" title="IP manueel instellen" data-act="ip" data-id="${d.id}">✎</button>${seen}</td>
+          <button class="icon" title="${esc(t("tip_ip"))}" data-act="ip" data-id="${d.id}">✎</button>${seen}</td>
         <td>${d.local.version ? esc(d.local.version) : `<span class="muted">?</span>`}</td>
         <td><span class="state ${cls}" title="${esc(label)}">${icon} ${esc(label)}</span></td>
         <td class="nowrap">
-          <button data-act="probe" data-id="${d.id}" ${busy || !d.local.ip ? "disabled" : ""}>${busy ? "…" : "Test lokaal"}</button>
-          <button data-act="config" data-id="${d.id}" ${d.local_key ? "" : "disabled"}>Kopieer config</button>
+          <button data-act="probe" data-id="${d.id}" ${busy || !d.local.ip ? "disabled" : ""}>${busy ? "…" : esc(t("btn_probe"))}</button>
+          <button data-act="config" data-id="${d.id}" ${d.local_key ? "" : "disabled"}>${esc(t("btn_config"))}</button>
         </td>
       </tr>
       ${exp ? `<tr class="detail"><td colspan="8">${this._detail(d)}</td></tr>` : ""}`;
   }
 
   _detail(d) {
+    const t = this._t.bind(this);
     const p = d.local.probe || {};
     const dpRows = Object.entries(d.dps)
       .map(
@@ -217,80 +432,96 @@ class TuyaLocalManagerPanel extends HTMLElement {
       .join("");
     const probeTxt = p.at
       ? p.ok
-        ? `<span class="state ok">✔ OK</span> versie ${esc(p.version)}, ${esc(p.ms)} ms`
+        ? `<span class="state ok">✔ OK</span> ${esc(t("d_version", { v: p.version, ms: p.ms }))}`
         : `<span class="state err">✖ ${esc(p.error)}</span>`
-      : "nog niet getest";
+      : esc(t("d_not_tested"));
     return `
       <div class="grid">
-        <div><b>Laatste test:</b> ${probeTxt}</div>
-        <div><b>Cloud-IP (publiek):</b> ${esc(d.cloud_ip || "—")}</div>
-        <div><b>Product ID:</b> <code>${esc(d.product_id)}</code></div>
-        <div><b>Tuya meldt lokale ondersteuning:</b> ${d.support_local ? "ja" : "nee/onbekend"}</div>
-        ${d.sub ? `<div><b>Node ID:</b> <code>${esc(d.node_id || "")}</code> (bediening via gateway)</div>` : ""}
+        <div><b>${esc(t("d_last_test"))}</b> ${probeTxt}</div>
+        <div><b>${esc(t("d_cloud_ip"))}</b> ${esc(d.cloud_ip || "—")}</div>
+        <div><b>${esc(t("d_product"))}</b> <code>${esc(d.product_id)}</code></div>
+        <div><b>${esc(t("d_support_local"))}</b> ${esc(t(d.support_local ? "yes" : "no_unknown"))}</div>
+        ${d.sub ? `<div><b>${esc(t("d_node"))}</b> <code>${esc(d.node_id || "")}</code> ${esc(t("d_via_gw"))}</div>` : ""}
       </div>
       ${
         dpRows
-          ? `<table class="dps"><thead><tr><th>DP</th><th>Code</th><th>Type</th><th>Cloud-waarde</th><th>Lokale waarde</th></tr></thead><tbody>${dpRows}</tbody></table>`
-          : `<p class="muted">Geen DP-mapping van de cloud ontvangen. Na een geslaagde lokale test zie je de ruwe DP's: ${esc(JSON.stringify(p.dps || {}))}</p>`
+          ? `<table class="dps"><thead><tr><th>${esc(t("d_dp"))}</th><th>${esc(t("d_code"))}</th><th>${esc(t("d_type"))}</th><th>${esc(t("d_cloud_val"))}</th><th>${esc(t("d_local_val"))}</th></tr></thead><tbody>${dpRows}</tbody></table>`
+          : `<p class="muted">${esc(t("d_no_mapping", { dps: JSON.stringify(p.dps || {}) }))}</p>`
       }`;
   }
 
   _ago(s) {
-    if (s < 90) return `${s}s geleden`;
-    if (s < 5400) return `${Math.round(s / 60)} min geleden`;
-    if (s < 172800) return `${Math.round(s / 3600)} u geleden`;
-    return `${Math.round(s / 86400)} d geleden`;
+    if (s < 90) return this._t("ago_s", { n: s });
+    if (s < 5400) return this._t("ago_m", { n: Math.round(s / 60) });
+    if (s < 172800) return this._t("ago_h", { n: Math.round(s / 3600) });
+    return this._t("ago_d", { n: Math.round(s / 86400) });
   }
 
   _render() {
     if (!this.shadowRoot) return;
+    const t = this._t.bind(this);
     const vis = this._visible();
     const count = (s) => this._devices.filter((d) => d.local.state === s).length;
     const st = this._status;
     const portWarn =
       st && Object.keys(st.port_errors || {}).length
-        ? `<div class="msg err">UDP-poorten bezet: ${esc(Object.entries(st.port_errors).map(([p, e]) => `${p} (${e})`).join(", "))}. Draait localtuya of tuya-local al? Discovery werkt dan beperkt; je kan IP's manueel invullen.</div>`
+        ? `<div class="msg err">${esc(
+            t("port_warn", {
+              ports: Object.entries(st.port_errors)
+                .map(([p, e]) => `${p} (${e})`)
+                .join(", "),
+            })
+          )}</div>`
         : "";
     const searchFocused = this.shadowRoot.activeElement?.id === "search";
+    const filters = [
+      ["all", "f_all"],
+      ["ok", "f_ok"],
+      ["problems", "f_problems"],
+    ];
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <div class="toolbar">
         ${this._narrow ? `<ha-menu-button></ha-menu-button>` : ""}
-        <h1>Tuya Local</h1>
+        <h1>${esc(t("title"))}</h1>
         <span class="grow"></span>
-        <button data-act="refresh">Vernieuw cloud</button>
-        <button data-act="scan" ${this._busy.has("scan") ? "disabled" : ""}>Scan LAN</button>
-        <button data-act="probe-all">Test alles</button>
-        <button data-act="export">Exporteer JSON</button>
+        <button data-act="refresh">${esc(t("btn_refresh"))}</button>
+        <button data-act="scan" ${this._busy.has("scan") ? "disabled" : ""}>${esc(t("btn_scan"))}</button>
+        <button data-act="probe-all">${esc(t("btn_probe_all"))}</button>
+        <button data-act="export">${esc(t("btn_export"))}</button>
       </div>
       <div class="content">
         <div class="summary">
-          <span><b>${this._devices.length}</b> apparaten</span>
-          <span class="state ok">✔ ${count("ok")} lokaal OK</span>
-          <span class="state found">● ${count("found")} IP gevonden</span>
-          <span class="state err">✖ ${count("error")} mislukt</span>
-          <span class="state warn">? ${count("unknown")} niet gezien</span>
-          <span class="state muted">🔋 ${count("sleepy")} slapend</span>
-          ${st ? `<span class="muted">bron: ${st.source === "qr" ? "eigen login" : "Tuya-integratie"} · ${st.discovered} broadcasts gezien</span>` : ""}
+          <span><b>${this._devices.length}</b> ${esc(t("sum_devices"))}</span>
+          <span class="state ok">✔ ${count("ok")} ${esc(t("sum_ok"))}</span>
+          <span class="state found">● ${count("found")} ${esc(t("sum_found"))}</span>
+          <span class="state err">✖ ${count("error")} ${esc(t("sum_error"))}</span>
+          <span class="state warn">? ${count("unknown")} ${esc(t("sum_unknown"))}</span>
+          <span class="state muted">🔋 ${count("sleepy")} ${esc(t("sum_sleepy"))}</span>
+          ${
+            st
+              ? `<span class="muted">${esc(t("sum_source"))}: ${esc(t(st.source === "qr" ? "src_qr" : "src_tuya"))} · ${st.discovered} ${esc(t("sum_broadcasts"))}</span>`
+              : ""
+          }
         </div>
         ${portWarn}
         ${this._message ? `<div class="msg ${this._messageError ? "err" : ""}">${esc(this._message)}</div>` : ""}
         <div class="filters">
-          <input id="search" placeholder="Zoek naam, ID, IP…" value="${esc(this._search)}">
-          ${["all:Alles", "ok:Lokaal OK", "problems:Problemen"]
-            .map((f) => {
-              const [k, l] = f.split(":");
-              return `<button class="chip ${this._filter === k ? "sel" : ""}" data-act="filter" data-id="${k}">${l}</button>`;
-            })
+          <input id="search" placeholder="${esc(t("search"))}" value="${esc(this._search)}">
+          ${filters
+            .map(
+              ([k, l]) =>
+                `<button class="chip ${this._filter === k ? "sel" : ""}" data-act="filter" data-id="${k}">${esc(t(l))}</button>`
+            )
             .join("")}
         </div>
         <div class="tablewrap">
           <table class="main">
-            <thead><tr><th>Apparaat</th><th>Cloud</th><th>Device ID</th><th>Local key</th><th>LAN-IP</th><th>Protocol</th><th>Lokaal</th><th></th></tr></thead>
-            <tbody>${vis.map((d) => this._row(d)).join("") || `<tr><td colspan="8" class="muted">Geen apparaten.</td></tr>`}</tbody>
+            <thead><tr><th>${esc(t("col_device"))}</th><th>${esc(t("col_cloud"))}</th><th>${esc(t("col_id"))}</th><th>${esc(t("col_key"))}</th><th>${esc(t("col_ip"))}</th><th>${esc(t("col_version"))}</th><th>${esc(t("col_local"))}</th><th></th></tr></thead>
+            <tbody>${vis.map((d) => this._row(d)).join("") || `<tr><td colspan="8" class="muted">${esc(t("no_devices"))}</td></tr>`}</tbody>
           </table>
         </div>
-        <p class="muted foot">Local keys veranderen wanneer je een apparaat opnieuw koppelt in de app. Vernieuw dan de cloudgegevens.</p>
+        <p class="muted foot">${esc(t("foot"))}</p>
       </div>`;
     const search = this.shadowRoot.getElementById("search");
     search.addEventListener("input", (e) => {
@@ -333,9 +564,9 @@ class TuyaLocalManagerPanel extends HTMLElement {
         this._revealed.has(id) ? this._revealed.delete(id) : this._revealed.add(id);
         return this._render();
       case "copy-key":
-        return this._copy(d.local_key, "Local key");
+        return this._copy(d.local_key, "what_key");
       case "copy-id":
-        return this._copy(d.id, "Device ID");
+        return this._copy(d.id, "what_id");
       case "ip":
         return this._setIp(id);
       case "probe":

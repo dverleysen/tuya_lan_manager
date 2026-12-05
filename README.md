@@ -39,3 +39,8 @@ Battery devices such as Wi-Fi temperature sensors sleep most of the time and are
 - If another local Tuya integration already listens on UDP 6666/6667, discovery may be limited. The panel shows this.
 - Local keys change when you re-pair a device in the app. Press *Refresh cloud* when that happens.
 - The export and diagnostics contain secrets, although diagnostics redacts the keys.
+
+## Languages
+The config flow uses `translations/<lang>.json`. The panel follows your Home Assistant language. It currently
+ships English and Dutch, with English as the fallback. To add a language, copy the `en` block in the `I18N` object
+at the top of `frontend/tuya-local-manager-panel.js`, add a `translations/<lang>.json`, and open a pull request.
