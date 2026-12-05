@@ -1,0 +1,26 @@
+{
+  "config": {
+    "abort": {
+      "single_instance_allowed": "Tuya Local Manager is al ingesteld."
+    },
+    "error": {
+      "login_error": "Aanmelden mislukt ({code}): {msg}"
+    },
+    "step": {
+      "user": {
+        "title": "Tuya Local Manager",
+        "description": "Waar komen de apparatenlijst en local keys vandaan? De bestaande Tuya-integratie hergebruiken vraagt geen extra login. Open daarna **Tuya Local** in de zijbalk.",
+        "data": { "source": "Bron" }
+      },
+      "qr_user": {
+        "title": "Smart Life-login",
+        "description": "Vul de gebruikerscode in uit de Smart Life / Tuya Smart-app: Ik → Instellingen (tandwiel) → Account en beveiliging → Gebruikerscode.",
+        "data": { "user_code": "Gebruikerscode" }
+      },
+      "scan": {
+        "title": "Scan de QR-code",
+        "description": "Scan deze QR-code met de Smart Life-app (Ik → scan-icoon rechtsboven), bevestig in de app en klik daarna op Verzenden."
+      }
+    }
+  }
+}

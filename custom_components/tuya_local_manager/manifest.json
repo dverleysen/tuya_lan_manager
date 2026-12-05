@@ -1,0 +1,16 @@
+{
+  "domain": "tuya_local_manager",
+  "name": "Tuya Local Manager",
+  "after_dependencies": ["tuya"],
+  "codeowners": ["@dverleysen"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend", "panel_custom", "websocket_api"],
+  "documentation": "https://github.com/dverleysen/tuya_local_manager",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/dverleysen/tuya_local_manager/issues",
+  "loggers": ["tinytuya"],
+  "requirements": ["tinytuya>=1.17.0", "tuya-device-sharing-sdk>=0.2.1"],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

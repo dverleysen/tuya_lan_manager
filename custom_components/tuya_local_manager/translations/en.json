@@ -1,0 +1,26 @@
+{
+  "config": {
+    "abort": {
+      "single_instance_allowed": "Tuya Local Manager is already set up."
+    },
+    "error": {
+      "login_error": "Login failed ({code}): {msg}"
+    },
+    "step": {
+      "user": {
+        "title": "Tuya Local Manager",
+        "description": "Where should the device list and local keys come from? Reusing the existing Tuya integration needs no extra login. After setup, open **Tuya Local** in the sidebar.",
+        "data": { "source": "Source" }
+      },
+      "qr_user": {
+        "title": "Smart Life login",
+        "description": "Enter the user code from the Smart Life / Tuya Smart app: Me → Settings (gear) → Account and Security → User Code.",
+        "data": { "user_code": "User code" }
+      },
+      "scan": {
+        "title": "Scan the QR code",
+        "description": "Scan this QR code with the Smart Life app (Me → scan icon top right), confirm the login in the app, then press Submit."
+      }
+    }
+  }
+}

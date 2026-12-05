@@ -1,0 +1,112 @@
+"""Websocket commands used by the panel."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from homeassistant.components import websocket_api
+from homeassistant.core import HomeAssistant, callback
+
+from .cloud_source import CloudSourceError
+from .const import DOMAIN
+
+try:  # Home Assistant 2026+ ships probatio as voluptuous replacement
+    import probatio as vol
+except ImportError:  # pragma: no cover
+    import voluptuous as vol
+
+
+def _hub(hass: HomeAssistant):
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        raise CloudSourceError("Tuya Local Manager is not set up")
+    return entries[0].runtime_data
+
+
+@callback
+def async_register(hass: HomeAssistant) -> None:
+    websocket_api.async_register_command(hass, ws_devices)
+    websocket_api.async_register_command(hass, ws_scan)
+    websocket_api.async_register_command(hass, ws_probe)
+    websocket_api.async_register_command(hass, ws_set_ip)
+    websocket_api.async_register_command(hass, ws_export)
+
+
+def _status(hub) -> dict[str, Any]:
+    return {
+        "source": hub.cloud.mode,
+        "listening_ports": [p for p in (6666, 6667, 7000) if p not in hub.discovery.port_errors],
+        "port_errors": {str(k): v for k, v in hub.discovery.port_errors.items()},
+        "discovered": len(hub.discovery.found),
+    }
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/devices", vol.Optional("refresh", default=False): bool}
+)
+@websocket_api.async_response
+async def ws_devices(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    try:
+        hub = _hub(hass)
+        devices = await hub.async_devices(refresh=msg["refresh"])
+    except CloudSourceError as err:
+        connection.send_error(msg["id"], "cloud_error", str(err))
+        return
+    connection.send_result(msg["id"], {"devices": devices, "status": _status(hub)})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/scan", vol.Optional("seconds", default=12): int}
+)
+@websocket_api.async_response
+async def ws_scan(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Listen a bit longer (devices broadcast every ~5 s) and nudge v3.5 devices."""
+    hub = _hub(hass)
+    seconds = max(3, min(msg["seconds"], 30))
+    for _ in range(seconds // 3):
+        await hass.async_add_executor_job(hub.discovery.send_app_broadcast)
+        await asyncio.sleep(3)
+    connection.send_result(msg["id"], _status(hub))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/probe", vol.Required("device_id"): str}
+)
+@websocket_api.async_response
+async def ws_probe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    try:
+        result = await _hub(hass).async_probe(msg["device_id"])
+    except CloudSourceError as err:
+        connection.send_error(msg["id"], "cloud_error", str(err))
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/set_ip",
+        vol.Required("device_id"): str,
+        vol.Optional("ip", default=""): str,
+    }
+)
+@callback
+def ws_set_ip(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    _hub(hass).set_manual_ip(msg["device_id"], (msg.get("ip") or "").strip() or None)
+    connection.send_result(msg["id"], {})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/export"})
+@websocket_api.async_response
+async def ws_export(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    try:
+        data = await _hub(hass).async_export()
+    except CloudSourceError as err:
+        connection.send_error(msg["id"], "cloud_error", str(err))
+        return
+    connection.send_result(msg["id"], data)
