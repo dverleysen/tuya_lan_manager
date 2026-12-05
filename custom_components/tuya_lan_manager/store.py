@@ -32,5 +32,10 @@ class LocalDataStore:
         """Write immediately (before a reload, or on unload)."""
         await self._store.async_save(self._data())
 
+    async def async_remove(self) -> None:
+        """Delete the storage file (integration removed)."""
+        self.devices = {}
+        await self._store.async_remove()
+
     def _data(self) -> dict[str, Any]:
         return {"devices": self.devices}

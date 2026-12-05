@@ -6,19 +6,21 @@ from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 
 from . import websocket_api
 from .cloud_source import CloudSourceError
-from .const import DOMAIN, PANEL_COMPONENT, PANEL_STATIC_URL, PANEL_URL
+from .const import DOMAIN, LOGGER, PANEL_COMPONENT, PANEL_STATIC_URL, PANEL_URL
 from .hub import LocalManagerHub
+from .store import LocalDataStore
+from .takeover import async_release, async_remove_labels
 
 TuyaLocalConfigEntry = ConfigEntry  # runtime_data: LocalManagerHub
 
-_VERSION = "0.5.4"
+_VERSION = "0.5.5"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.LIGHT, Platform.SENSOR, Platform.SWITCH]
 
 
@@ -51,6 +53,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: TuyaLocalConfigEntry) ->
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: TuyaLocalConfigEntry) -> None:
+    """Integration deleted: give everything back to the Tuya cloud integration.
+
+    Every taken-over entity ID goes back to its cloud entity (re-enabled, name,
+    area and labels kept), our labels and stored data are deleted, and the Tuya
+    integration is reloaded so its entities come back to life. Afterwards Home
+    Assistant works exactly as before this integration was installed.
+    """
+    store = LocalDataStore(hass)
+    await store.async_load()
+    released = 0
+    for dev_id, data in store.devices.items():
+        mapping = data.get("takeover") or {}
+        if mapping:
+            async_release(hass, dev_id, mapping)
+            released += 1
+    async_remove_labels(hass)
+    await store.async_remove()
+    for tuya_entry in hass.config_entries.async_entries("tuya"):
+        if tuya_entry.state is ConfigEntryState.LOADED:
+            hass.config_entries.async_schedule_reload(tuya_entry.entry_id)
+    LOGGER.info("Tuya LAN Manager removed: %s devices given back to the Tuya cloud integration", released)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TuyaLocalConfigEntry) -> bool:

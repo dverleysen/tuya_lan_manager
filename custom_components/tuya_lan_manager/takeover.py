@@ -123,6 +123,15 @@ def async_take_over(
     return result
 
 
+def async_remove_labels(hass: HomeAssistant) -> None:
+    """Delete the Tuya Local / Tuya Cloud labels (integration removed)."""
+    reg = lr.async_get(hass)
+    for name in (LABEL_LOCAL, LABEL_CLOUD):
+        label = reg.async_get_label_by_name(name)
+        if label is not None:
+            reg.async_delete(label.label_id)
+
+
 def async_release(hass: HomeAssistant, dev_id: str, mapping: dict[str, Any]) -> None:
     """Give every entity_id back to the cloud integration."""
     reg = er.async_get(hass)

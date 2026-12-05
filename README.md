@@ -2,6 +2,8 @@
 
 Control your Tuya / Smart Life devices from Home Assistant **over your own network** instead of through the Tuya cloud. Your entity IDs stay the same, so automations and dashboards don't have to change.
 
+![Tuya LAN Manager panel](docs/images/panel.png)
+
 > Not to be confused with [tuya-local](https://github.com/make-all/tuya-local). Tuya LAN Manager builds on Home Assistant's own **Tuya** integration. It reads the device list and local keys from there, finds the devices on your LAN, and swaps the cloud entities for local ones, one device at a time and with one click.
 
 ---
@@ -77,6 +79,8 @@ Installing is **read-only**. Nothing changes on your devices or your existing en
 
 Open **Tuya LAN Manager** in the sidebar. You get one row per Tuya device. On a phone, each row is shown as a card.
 
+<p align="center"><img src="docs/images/mobile.png" alt="The panel on a phone" width="300"></p>
+
 | Column | Meaning |
 |---|---|
 | Device | Name, product and Tuya category. Click ▸ for details (datapoints, cloud vs. local values, last test). |
@@ -92,6 +96,12 @@ Open **Tuya LAN Manager** in the sidebar. You get one row per Tuya device. On a 
 
 **? (Help).** Explains how it works, what each symbol means and what to do in common situations (new device, re-paired device, new IP, device not found).
 
+![Help dialog](docs/images/help.png)
+
+Click ▸ next to a device for its details: the last local test, and every datapoint with its cloud value and local value.
+
+![Device details](docs/images/detail.png)
+
 Toolbar:
 
 - **Refresh cloud**: reloads names, keys and datapoints from the Tuya integration. Use it after pairing a new device or re-pairing an old one.
@@ -99,6 +109,10 @@ Toolbar:
 - **Deep scan**: for devices that don't broadcast. It sweeps your subnet for TCP port 6668 and matches the local keys to the IPs it finds. It takes up to a minute.
 - **Test all**: reads every device's status locally with its key, without using the cloud.
 - **Export JSON**: a `devices.json` in tinytuya style (id, key, ip, version, datapoints), usable with tinytuya, tuya-local or localtuya. ⚠️ It contains your keys.
+
+While a scan or test runs, a progress card shows what is happening. For a deep scan, that's the number of addresses checked and the keys tried:
+
+![Deep scan progress](docs/images/progress.png)
 
 ---
 
@@ -113,6 +127,8 @@ Toolbar:
    - The integration reloads (a few seconds) and the device switches to local.
 5. Optionally press **Test without cloud**. It switches the device off and back on (or on and back off) over the LAN only, and succeeds only when the device itself confirms both changes.
    - ⚠️ Whatever is plugged into a socket briefly loses power.
+
+![Test without cloud](docs/images/swtest.png)
 
 ### New devices
 
@@ -136,7 +152,9 @@ Toolbar:
 | Label | – | **Tuya Local** on the local entities |
 | Extra entity | – | `binary_sensor.<device>_local_connection` (diagnostic) |
 
-Local entities have these attributes:
+Local entities have these attributes (Settings → Entities → the entity → ⋮ → Details):
+
+<p align="center"><img src="docs/images/attributes.png" alt="Attributes of a local entity" width="420"></p>
 
 | Attribute | Values |
 |---|---|
@@ -158,6 +176,8 @@ Every entity that runs locally carries the label **Tuya Local**. The label shows
 - **The entity's settings dialog** (click the entity → ⚙): under *Labels*.
 - **Automations and scripts**: you can target `label_id: tuya_local` to act on all local Tuya entities at once.
 
+![Entities filtered on the Tuya Local label](docs/images/labels.png)
+
 The disabled cloud counterparts carry the label **Tuya Cloud**. With these two labels you can see at a glance which devices run locally and which still go through the cloud. **Back to cloud** removes the label again.
 
 ### Supported device types
@@ -175,11 +195,24 @@ Other types are listed in the panel but show *Not supported yet*. Battery-powere
 
 ## Removing
 
-1. Press **Back to cloud** for every device under local control **first**. This gives the original entities back to the Tuya integration.
-2. Settings → Devices & services → Tuya LAN Manager → ⋮ → **Delete**.
-3. Remove it in HACS, or delete `custom_components/tuya_lan_manager`, then restart.
+Not happy with it? Removing the integration puts everything back the way it was.
 
-> ⚠️ If you delete the integration without step 1, the cloud entities stay renamed (`…_cloud`) and disabled. You can re-enable and rename them by hand in Settings → Entities.
+1. Settings → Devices & services → Tuya LAN Manager → ⋮ → **Delete**.
+2. Optionally remove it in HACS, or delete `custom_components/tuya_lan_manager`, and restart.
+
+What **Delete** does automatically:
+
+- Every local entity is removed, and its entity ID goes back to the original Tuya cloud entity. That entity is enabled again, with its name, icon, area and labels.
+- The labels **Tuya Local** and **Tuya Cloud** and the integration's stored data (IPs, test results) are deleted.
+- The Tuya integration is reloaded, so the cloud entities work again straight away.
+
+Your automations, scripts and dashboards keep working, because they still refer to the same entity IDs. Your devices themselves are never changed, since nothing is written to them other than normal on/off commands.
+
+> ⚠️ This only works when you **Delete the integration in Home Assistant**. If you only delete the `custom_components/tuya_lan_manager` folder, nothing gets cleaned up. In that case, press **Back to cloud** for every device first, or re-enable the `…_cloud` entities by hand in Settings → Entities.
+
+### Starting over
+
+To test from scratch: **Delete** the integration as above, then add it again (Settings → Devices & services → Add integration → Tuya LAN Manager). You start with a clean slate: every device is on the cloud integration again, and the panel guides you through the four steps.
 
 ---
 
@@ -212,7 +245,6 @@ Diagnostics (Settings → Devices & services → Tuya LAN Manager → ⋮ → Do
 - **Follow IP changes** from the LAN broadcasts automatically.
 - **New-device notifications** with a one-click "use local control", an optional "new devices local automatically" setting, and an "all local" button.
 - **Repairs** when a device stays on cloud fallback.
-- Automatically give entities back to the cloud integration when this integration is removed.
 - More datapoints and device types: power-on behaviour, light scenes, timers, covers, fans, thermostats.
 - Optionally run fully without the core Tuya integration, fetching keys via the QR login only.
 

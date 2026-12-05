@@ -1,0 +1,150 @@
+<!doctype html>
+<!--
+  Demo page for README screenshots. Loads the real panel with made-up devices
+  (fake IDs, keys and IPs), so screenshots never contain real data.
+  URL parameters: view = overview | help | progress | swtest | detail, lang = en | nl, narrow = 1
+  Regenerate all images with make.ps1 in this folder.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuya LAN Manager demo</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --primary-background-color: #111111;
+    --secondary-background-color: #202020;
+    --card-background-color: #1c1c1c;
+    --primary-text-color: #e1e1e1;
+    --secondary-text-color: #9b9b9b;
+    --disabled-text-color: #6f6f6f;
+    --divider-color: rgba(225, 225, 225, 0.12);
+    --primary-color: #03a9f4;
+    --text-primary-color: #ffffff;
+    --app-header-background-color: #101e24;
+    --app-header-text-color: #e1e1e1;
+    --success-color: #43a047;
+    --error-color: #db4437;
+    --warning-color: #ffa600;
+    --info-color: #039be5;
+    --ha-card-border-radius: 12px;
+    --ha-card-box-shadow: none;
+  }
+  html, body { margin: 0; background: var(--primary-background-color); font-family: Roboto, "Segoe UI", sans-serif; }
+</style>
+</head>
+<body>
+<tuya-lan-manager-panel></tuya-lan-manager-panel>
+<script src="../../custom_components/tuya_lan_manager/frontend/tuya-lan-manager-panel.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const view = q.get("view") || "overview";
+
+// name, category, product, cloud online, state, version, local control, connected, supported, sleepy, seen (s ago), entities
+const RAW = [
+  ["Garden floodlight", "dj", "LSC Floodlight", 1, "ok", "3.4", 1, 1, "switch_led", 0, 2, ["light.garden_floodlight"]],
+  ["Pergola LED strip", "dj", "LED Strip RGB+W", 1, "ok", "3.3", 1, 1, "switch_led", 0, 4, ["light.pergola_led_strip"]],
+  ["Living room lamp", "dj", "LED SMART", 1, "ok", "3.3", 1, 1, "switch_led", 0, 1, ["light.living_room_lamp"]],
+  ["Hallway light", "dj", "LED SMART", 0, "unknown", "", 0, 0, "switch_led", 0, null, []],
+  ["Desk lamp", "dj", "LED SMART", 1, "error", "3.3", 0, 0, "switch_led", 0, 12, []],
+  ["Washing machine plug", "cz", "Smart Power Plug incl. power meter", 1, "ok", "3.5", 1, 1,
+    "switch_1,child_lock,cur_power,cur_current,cur_voltage,add_ele", 0, 3,
+    ["switch.washing_machine_plug_socket", "sensor.washing_machine_plug_power"]],
+  ["Dishwasher plug", "cz", "Smart Power Plug incl. power meter", 1, "ok", "3.5", 0, 0,
+    "switch_1,child_lock,cur_power,cur_current,cur_voltage,add_ele", 0, 5, []],
+  ["Christmas tree", "cz", "Smart Plug", 1, "found", "3.3", 0, 0, "switch_1", 0, 7, []],
+  ["Office power strip", "pc", "Power Strip 4 sockets", 1, "ok", "3.4", 1, 1, "switch_1,switch_2,switch_3,switch_4", 0, 2,
+    ["switch.office_power_strip_socket_1", "switch.office_power_strip_socket_2"]],
+  ["Gate relay", "dlq", "DIN Rail Wi-Fi Switch with metering", 1, "ok", "3.5", 1, 1,
+    "switch,child_lock,cur_power,cur_current,cur_voltage,add_ele", 0, 0, ["switch.gate_relay_switch"]],
+  ["Terrace light relay", "dlq", "DIN Rail Wi-Fi Switch with metering", 1, "ok", "3.5", 1, 0,
+    "switch,child_lock,cur_power,cur_current,cur_voltage,add_ele", 0, 40, ["switch.terrace_light_relay_switch"]],
+  ["Kitchen climate", "wsdcg", "Temperature and Humidity Sensor", 1, "sleepy", "", 0, 0, "", 1, null, []],
+  ["Bathroom climate", "wsdcg", "Temperature and Humidity Sensor", 0, "sleepy", "", 0, 0, "", 1, null, []],
+];
+
+const hex = (n, seed) => {
+  let s = seed * 9301 + 49297, out = "";
+  while (out.length < n) { s = (s * 9301 + 49297) % 233280; out += (s % 36).toString(36); }
+  return out;
+};
+
+const DEVICES = RAW.map(([name, cat, product, online, state, version, lc, conn, supported, sleepy, seen, ents], i) => {
+  const id = "bf" + hex(20, i + 1);
+  const hasIp = !["unknown", "sleepy"].includes(state);
+  const ip = hasIp ? `192.168.1.${20 + i * 7}` : null;
+  const dps = cat === "dj"
+    ? { 20: { code: "switch_led", type: "Boolean" }, 21: { code: "work_mode", type: "Enum" }, 22: { code: "bright_value_v2", type: "Integer" }, 23: { code: "temp_value_v2", type: "Integer" }, 24: { code: "colour_data_v2", type: "Json" } }
+    : { 1: { code: "switch_1", type: "Boolean" }, 9: { code: "countdown_1", type: "Integer" }, 19: { code: "cur_power", type: "Integer" } };
+  const status = cat === "dj"
+    ? { switch_led: true, work_mode: "white", bright_value_v2: 650, temp_value_v2: 240, colour_data_v2: '{"h":30,"s":1000,"v":1000}' }
+    : { switch_1: true, countdown_1: 0, cur_power: 412 };
+  const probe = state === "ok"
+    ? { ok: true, version, ms: 180 + i * 13, at: Date.now() / 1000 - 60, ip, dps: cat === "dj" ? { 20: true, 21: "white", 22: 650, 23: 240 } : { 1: true, 9: 0, 19: 412 } }
+    : state === "error"
+    ? { ok: false, error: "Err 914: Check device key or version", at: Date.now() / 1000 - 300, ip }
+    : {};
+  return {
+    id, name, category: cat, product_name: product, product_id: hex(16, i + 50),
+    online: !!online, sub: false, node_id: null, support_local: true, cloud_ip: "203.0.113." + (10 + i),
+    local_key: hex(16, i + 100), dps, status,
+    local: {
+      ip, discovered_ip: ip, manual_ip: null, version: version || null,
+      last_seen_ago: seen, probe, state, sleepy: !!sleepy,
+      local_control: !!lc, supported: supported ? supported.split(",") : [],
+      connected: lc ? !!conn : null,
+      connection_error: lc && !conn ? "Network error: device unreachable" : null,
+      entities: ents, switch_on: lc ? true : null,
+    },
+  };
+});
+
+const hass = {
+  language: q.get("lang") || "en",
+  locale: { language: q.get("lang") || "en" },
+  callWS: async (msg) => {
+    const type = msg.type.split("/")[1];
+    if (type === "devices") return { devices: DEVICES, status: { source: "tuya_entry", discovered: 9, port_errors: {} } };
+    return {};
+  },
+};
+
+localStorage.removeItem("tuya_lan_manager_gs_hidden");
+const panel = document.querySelector("tuya-lan-manager-panel");
+panel.narrow = q.get("narrow") === "1";
+panel.hass = hass;
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  await wait(150);
+  const root = panel.shadowRoot;
+  // Blur device IDs and keys (made up anyway, but they are the secrets in real life)
+  const blur = document.createElement("style");
+  blur.textContent = "code.id, td.c-key code, .grid code { filter: blur(4px); }";
+  const keepBlur = new MutationObserver(() => { if (!root.contains(blur)) root.appendChild(blur); });
+  root.appendChild(blur);
+  keepBlur.observe(root, { childList: true });
+  if (view === "help") panel._help();
+  if (view === "progress") {
+    panel._progressStart(panel._t("pg_deep"), panel._t("pg_deep_sweep", { done: 612, total: 1022, open: 17 }), 0.36);
+  }
+  if (view === "swtest") {
+    panel._setMsg(panel._t("swtest_ok", { name: "Gate relay", first: panel._t("st_off"), second: panel._t("st_on"), ms1: 312, ms2: 254 }), "success");
+    const d = DEVICES.find((x) => x.name === "Garden floodlight");
+    panel._dialog({
+      title: panel._t("btn_swtest") + " – " + d.name,
+      text: panel._t("swtest_confirm", { name: d.name, first: panel._t("st_off"), second: panel._t("st_on") }),
+      ok: panel._t("btn_swtest"),
+      danger: true,
+    });
+  }
+  if (view === "detail") {
+    panel._expanded.add(DEVICES.find((x) => x.name === "Garden floodlight").id);
+    panel._render();
+  }
+  document.title = "ready";
+})();
+</script>
+</body>
+</html>
