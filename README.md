@@ -1,9 +1,4 @@
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="custom_components/tuya_lan_manager/brand/dark_logo.png">
-    <img src="custom_components/tuya_lan_manager/brand/logo.png" alt="Tuya LAN Manager" height="80">
-  </picture>
-</h1>
+<h1><img src="custom_components/tuya_lan_manager/brand/icon.png" alt="" height="44" align="top"> Tuya LAN Manager</h1>
 
 Control your Tuya / Smart Life devices from Home Assistant **over your own network** instead of through the Tuya cloud. Your entity IDs stay the same, so automations and dashboards don't have to change.
 
