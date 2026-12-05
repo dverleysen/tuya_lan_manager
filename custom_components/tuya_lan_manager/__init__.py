@@ -20,7 +20,7 @@ from .takeover import async_release, async_remove_labels
 
 TuyaLocalConfigEntry = ConfigEntry  # runtime_data: LocalManagerHub
 
-_VERSION = "0.5.8"
+_VERSION = "0.5.9"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.LIGHT, Platform.SENSOR, Platform.SWITCH]
 
 

@@ -1138,7 +1138,7 @@ class TuyaLanManagerPanel extends HTMLElement {
       <style>${STYLE}</style>
       <div class="toolbar">
         ${this._narrow ? `<ha-menu-button></ha-menu-button>` : ""}
-        <h1>${esc(t("title"))}</h1>
+        <h1>${LOGO_SVG}<span>${esc(t("title"))}</span></h1>
         <span class="grow"></span>
         <button data-act="refresh" ${this._progress ? "disabled" : ""}>${esc(t("btn_refresh"))}</button>
         <button data-act="scan" ${this._progress ? "disabled" : ""}>${esc(t("btn_scan"))}</button>
@@ -1257,12 +1257,26 @@ class TuyaLanManagerPanel extends HTMLElement {
   }
 }
 
+const LOGO_SVG = `<svg class="logo" viewBox="0 0 256 256" aria-hidden="true">
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#16a085"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="58,146 128,88 198,146" stroke-width="16"/>
+    <rect x="85" y="143" width="86" height="64" rx="6" stroke-width="14"/>
+  </g>
+  <rect x="114" y="168" width="28" height="46" rx="4" fill="#fff"/>
+  <g fill="#fff"><circle cx="172" cy="64" r="16"/><circle cx="190" cy="54" r="22"/><circle cx="210" cy="64" r="15"/>
+    <rect x="156" y="62" width="69" height="18" rx="9"/></g>
+  <line x1="160" y1="84" x2="222" y2="30" stroke="#16a085" stroke-width="15" stroke-linecap="round"/>
+  <line x1="160" y1="84" x2="222" y2="30" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+</svg>`;
+
 const STYLE = `
   :host { display:block; background:var(--primary-background-color); color:var(--primary-text-color);
     font-family:var(--paper-font-body1_-_font-family, Roboto, sans-serif); min-height:100vh; }
   .toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 16px; min-height:56px; box-sizing:border-box;
     background:var(--app-header-background-color, var(--primary-color)); color:var(--app-header-text-color, #fff); }
-  .toolbar h1 { font-size:20px; font-weight:400; margin:0; }
+  .toolbar h1 { font-size:20px; font-weight:400; margin:0; display:flex; align-items:center; gap:10px; }
+  .toolbar h1 .logo { width:30px; height:30px; flex:none; }
   .toolbar button { background:rgba(255,255,255,.15); color:inherit; border:1px solid rgba(255,255,255,.35); }
   .grow { flex:1; }
   .content { padding:16px; }
