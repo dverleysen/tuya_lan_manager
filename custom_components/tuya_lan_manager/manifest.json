@@ -12,5 +12,5 @@
   "loggers": ["tinytuya"],
   "requirements": ["tinytuya>=1.17.0", "tuya-device-sharing-sdk>=0.2.1"],
   "single_config_entry": true,
-  "version": "0.5.1"
+  "version": "0.5.2"
 }

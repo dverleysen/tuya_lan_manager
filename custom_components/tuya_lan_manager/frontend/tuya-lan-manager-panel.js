@@ -97,7 +97,12 @@ const I18N = {
     msg_probe_error: "Test error: {e}",
     msg_testing: "Testing: {name} ({i}/{n})",
     msg_done: "Done: {ok} of {n} tested devices answer locally.",
-    prompt_ip: "LAN IP for {name} (empty = automatic):",
+    prompt_ip: "LAN IP for {name}. Leave empty to use the address found by the scan.",
+    dlg_ip_title: "Set LAN IP",
+    dlg_ip_ph: "automatic",
+    dlg_ip_bad: "That is not a valid IPv4 address.",
+    dlg_cancel: "Cancel",
+    dlg_save: "Save",
     msg_export: "The export contains local keys – keep the file safe.",
     msg_export_error: "Export error: {e}",
     msg_copied: "{what} copied.",
@@ -213,7 +218,12 @@ const I18N = {
     msg_probe_error: "Test fout: {e}",
     msg_testing: "Testen: {name} ({i}/{n})",
     msg_done: "Klaar: {ok} van {n} geteste apparaten antwoorden lokaal.",
-    prompt_ip: "LAN-IP voor {name} (leeg = automatisch):",
+    prompt_ip: "LAN-IP voor {name}. Laat leeg om het adres uit de scan te gebruiken.",
+    dlg_ip_title: "LAN-IP instellen",
+    dlg_ip_ph: "automatisch",
+    dlg_ip_bad: "Dat is geen geldig IPv4-adres.",
+    dlg_cancel: "Annuleren",
+    dlg_save: "Opslaan",
     msg_export: "Export bevat local keys – bewaar het bestand veilig.",
     msg_export_error: "Export fout: {e}",
     msg_copied: "{what} gekopieerd.",
@@ -265,6 +275,75 @@ class TuyaLanManagerPanel extends HTMLElement {
     this._message = "";
     this._loaded = false;
     this._lang = "en";
+    this._dlg = null;
+  }
+
+  /**
+   * In-panel dialog (instead of the browser's confirm/prompt).
+   * Resolves to true (confirm), the entered string (with input), or null (cancelled).
+   */
+  _dialog({ title, text, ok, danger = false, input = null }) {
+    return new Promise((resolve) => {
+      const t = this._t.bind(this);
+      const el = document.createElement("div");
+      el.className = "dlg-backdrop";
+      el.innerHTML = `
+        <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+          <h2 id="dlg-title">${esc(title)}</h2>
+          <div class="dlg-body">${String(text)
+            .split(/\n\s*\n/)
+            .map((p) => `<p>${esc(p)}</p>`)
+            .join("")}</div>
+          ${
+            input
+              ? `<input class="dlg-input" type="text" inputmode="decimal" autocomplete="off"
+                   value="${esc(input.value || "")}" placeholder="${esc(input.placeholder || "")}">
+                 <div class="dlg-err"></div>`
+              : ""
+          }
+          <div class="dlg-actions">
+            <button class="dlg-cancel">${esc(t("dlg_cancel"))}</button>
+            <button class="primary dlg-ok ${danger ? "danger" : ""}">${esc(ok)}</button>
+          </div>
+        </div>`;
+      const field = el.querySelector(".dlg-input");
+      const close = (value) => {
+        document.removeEventListener("keydown", onKey, true);
+        el.remove();
+        this._dlg = null;
+        resolve(value);
+      };
+      const submit = () => {
+        if (!field) return close(true);
+        const v = field.value.trim();
+        const err = input.validate ? input.validate(v) : null;
+        if (err) {
+          el.querySelector(".dlg-err").textContent = err;
+          field.focus();
+          return;
+        }
+        close(v);
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          close(null);
+        } else if (e.key === "Enter" && field && e.composedPath().includes(field)) {
+          e.preventDefault();
+          submit();
+        }
+      };
+      el.addEventListener("click", (e) => {
+        if (e.target === el) close(null);
+      });
+      el.querySelector(".dlg-cancel").addEventListener("click", () => close(null));
+      el.querySelector(".dlg-ok").addEventListener("click", submit);
+      document.addEventListener("keydown", onKey, true);
+      this._dlg = el;
+      this.shadowRoot.appendChild(el);
+      (field || el.querySelector(".dlg-ok")).focus();
+      if (field) field.select();
+    });
   }
 
   set hass(hass) {
@@ -361,7 +440,12 @@ class TuyaLanManagerPanel extends HTMLElement {
     const q = enable
       ? this._t("lc_confirm_on", { name: d.name, n: d.local.supported.length + 1 })
       : this._t("lc_confirm_off", { name: d.name });
-    if (!confirm(q)) return;
+    const ok = await this._dialog({
+      title: this._t(enable ? "lc_off" : "lc_stop") + " – " + d.name,
+      text: q,
+      ok: this._t(enable ? "lc_off" : "lc_stop"),
+    });
+    if (!ok) return;
     this._busy.add(id);
     this._render();
     try {
@@ -383,7 +467,13 @@ class TuyaLanManagerPanel extends HTMLElement {
     const on = d.local.switch_on;
     const first = this._t(on === false ? "st_on" : "st_off");
     const second = this._t(on === false ? "st_off" : "st_on");
-    if (!confirm(this._t("swtest_confirm", { name: d.name, first, second }))) return;
+    const ok = await this._dialog({
+      title: this._t("btn_swtest") + " – " + d.name,
+      text: this._t("swtest_confirm", { name: d.name, first, second }),
+      ok: this._t("btn_swtest"),
+      danger: true,
+    });
+    if (!ok) return;
     this._busy.add(id);
     this._busy.add("sw:" + id);
     this._render();
@@ -469,7 +559,17 @@ class TuyaLanManagerPanel extends HTMLElement {
 
   async _setIp(id) {
     const d = this._devices.find((x) => x.id === id);
-    const ip = prompt(this._t("prompt_ip", { name: d.name }), d.local.manual_ip || d.local.ip || "");
+    const ipv4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+    const ip = await this._dialog({
+      title: this._t("dlg_ip_title") + " – " + d.name,
+      text: this._t("prompt_ip", { name: d.name }),
+      ok: this._t("dlg_save"),
+      input: {
+        value: d.local.manual_ip || d.local.ip || "",
+        placeholder: this._t("dlg_ip_ph"),
+        validate: (v) => (v === "" || ipv4.test(v) ? null : this._t("dlg_ip_bad")),
+      },
+    });
     if (ip === null) return;
     await this._ws("set_ip", { device_id: id, ip });
     await this._load(false);
@@ -670,6 +770,7 @@ class TuyaLanManagerPanel extends HTMLElement {
         </div>
         <p class="muted foot">${esc(t("foot"))}</p>
       </div>`;
+    if (this._dlg) this.shadowRoot.appendChild(this._dlg);
     const search = this.shadowRoot.getElementById("search");
     search.addEventListener("input", (e) => {
       this._search = e.target.value;
@@ -776,6 +877,20 @@ const STYLE = `
   table.dps th, table.dps td { padding:3px 10px 3px 0; text-align:left; border:none; }
   .foot { font-size:12px; margin-top:12px; }
   .dpswrap { overflow-x:auto; }
+  .dlg-backdrop { position:fixed; inset:0; z-index:10; display:flex; align-items:center; justify-content:center;
+    background:rgba(0,0,0,.45); padding:16px; box-sizing:border-box; }
+  .dlg { background:var(--card-background-color, #fff); color:var(--primary-text-color);
+    border-radius:var(--ha-dialog-border-radius, 24px); padding:24px; width:100%; max-width:460px;
+    box-shadow:0 8px 32px rgba(0,0,0,.35); box-sizing:border-box; max-height:90vh; overflow:auto; }
+  .dlg h2 { margin:0 0 12px; font-size:20px; font-weight:400; overflow-wrap:anywhere; }
+  .dlg-body p { margin:0 0 10px; font-size:14px; line-height:1.45; color:var(--secondary-text-color); }
+  .dlg-input { width:100%; box-sizing:border-box; padding:10px 12px; margin-top:4px; border-radius:6px; font:inherit;
+    border:1px solid var(--divider-color); background:var(--secondary-background-color); color:var(--primary-text-color); }
+  .dlg-input:focus { outline:2px solid var(--primary-color); outline-offset:-1px; }
+  .dlg-err { color:var(--error-color, #db4437); font-size:12px; min-height:16px; margin-top:4px; }
+  .dlg-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; flex-wrap:wrap; }
+  .dlg-actions button { padding:8px 16px; }
+  button.primary.danger { background:var(--warning-color, #ef6c00); border-color:var(--warning-color, #ef6c00); }
   .lcbtns { display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; }
   code.id, .c-key code { word-break:break-all; }
 
