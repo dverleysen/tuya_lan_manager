@@ -90,6 +90,8 @@ def async_take_over(
                 disabled_by=er.RegistryEntryDisabler.USER,
                 labels=set(cloud.labels) | {cloud_label},
             )
+            # the rename above moved X's history to X_cloud: move it straight back
+            _move_history(hass, renamed, original_id)
             created = reg.async_get_or_create(
                 desc.platform,
                 DOMAIN,
@@ -123,6 +125,26 @@ def async_take_over(
     return result
 
 
+def _move_history(hass: HomeAssistant, old_entity_id: str, new_entity_id: str) -> None:
+    """Queue a recorder rename of history + long-term statistics (old -> new).
+
+    Home Assistant moves history along with every entity_id rename. A takeover
+    renames the cloud entity X -> X_cloud, which would carry X's history (and
+    Energy dashboard statistics) away to X_cloud. Queuing the reverse move right
+    after the rename (the recorder works through its queue in order) keeps the
+    history on X, where automations, dashboards and the Energy dashboard look.
+    """
+    if "recorder" not in hass.config.components:
+        return
+    from homeassistant.components.recorder.statistics import (  # noqa: PLC0415
+        async_update_statistics_metadata,
+    )
+    from homeassistant.helpers.recorder import get_instance  # noqa: PLC0415
+
+    get_instance(hass).async_update_states_metadata(old_entity_id, new_entity_id=new_entity_id)
+    async_update_statistics_metadata(hass, old_entity_id, new_statistic_id=new_entity_id)
+
+
 def async_remove_labels(hass: HomeAssistant) -> None:
     """Delete the Tuya Local / Tuya Cloud labels (integration removed)."""
     reg = lr.async_get(hass)
@@ -147,6 +169,10 @@ def async_release(hass: HomeAssistant, dev_id: str, mapping: dict[str, Any]) -> 
             target = info["entity_id"]
             if reg.async_get(target) is not None:
                 target = _free_entity_id(reg, target)
+            # The rename below makes the recorder move X_cloud's history to the
+            # target. Park X's full history (cloud + local period) on X_cloud
+            # first, so that move carries it back instead of colliding.
+            _move_history(hass, info["entity_id"], cloud_id)
             reg.async_update_entity(
                 cloud_id,
                 new_entity_id=target,

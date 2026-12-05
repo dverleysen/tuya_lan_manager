@@ -134,7 +134,7 @@ class LocalManagerHub:
             (
                 d
                 for d in dev_reg.async_get_devices(identifiers={ident})
-                if d.id != ours.id and self.entry.entry_id not in d.config_entries
+                if d.id != ours.id and getattr(d, "config_entry_id", None) != self.entry.entry_id
             ),
             None,
         )

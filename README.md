@@ -166,6 +166,7 @@ How it behaves:
 
 - **Push, not polling.** The integration keeps one persistent connection per device, so state changes, including those made with the physical button or the app, arrive immediately.
 - **Fallback.** If the LAN link drops, state is read from the cloud and commands go through the cloud until the link is back. It reconnects automatically.
+- **History stays where it was.** Charts, logbook and long-term statistics (including the Energy dashboard) stay on the entity ID, both when a device goes local and when it goes back to the cloud.
 - **Back to cloud** undoes everything. The original cloud entity gets its entity ID back and is enabled again.
 
 ### Recognising local entities: the labels
@@ -202,7 +203,7 @@ Not happy with it? Removing the integration puts everything back the way it was.
 
 What **Delete** does automatically:
 
-- Every local entity is removed, and its entity ID goes back to the original Tuya cloud entity. That entity is enabled again, with its name, icon, area and labels.
+- Every local entity is removed, and its entity ID goes back to the original Tuya cloud entity. That entity is enabled again, with its name, icon, area and labels, and with its full history and statistics.
 - The labels **Tuya Local** and **Tuya Cloud** and the integration's stored data (IPs, test results) are deleted.
 - The Tuya integration is reloaded, so the cloud entities work again straight away.
 
