@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant, callback
 
 from .cloud_source import CloudSourceError
 from .const import DOMAIN
+from .deep_scan import async_deep_scan
 
 try:  # Home Assistant 2026+ ships probatio as voluptuous replacement
     import probatio as vol
@@ -28,6 +29,7 @@ def _hub(hass: HomeAssistant):
 def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_devices)
     websocket_api.async_register_command(hass, ws_scan)
+    websocket_api.async_register_command(hass, ws_deep_scan)
     websocket_api.async_register_command(hass, ws_probe)
     websocket_api.async_register_command(hass, ws_set_ip)
     websocket_api.async_register_command(hass, ws_export)
@@ -110,3 +112,23 @@ async def ws_export(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         connection.send_error(msg["id"], "cloud_error", str(err))
         return
     connection.send_result(msg["id"], data)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/deep_scan"})
+@websocket_api.async_response
+async def ws_deep_scan(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Sweep the LAN for TCP 6668 and match unclaimed IPs with local keys."""
+    hub = _hub(hass)
+    if hub.deep_scan_running:
+        connection.send_error(msg["id"], "busy", "A deep scan is already running")
+        return
+    hub.deep_scan_running = True
+    try:
+        result = await async_deep_scan(hub)
+    except CloudSourceError as err:
+        connection.send_error(msg["id"], "cloud_error", str(err))
+        return
+    finally:
+        hub.deep_scan_running = False
+    connection.send_result(msg["id"], result)

@@ -9,6 +9,7 @@ const I18N = {
     title: "Tuya Local",
     btn_refresh: "Refresh cloud",
     btn_scan: "Scan LAN",
+    btn_deep: "Deep scan",
     btn_probe_all: "Test all",
     btn_export: "Export JSON",
     btn_probe: "Test locally",
@@ -60,6 +61,12 @@ const I18N = {
     msg_error: "Error: {e}",
     msg_scanning: "Scanning LAN (12 s)… devices broadcast every ~5 s.",
     msg_scan_error: "Scan error: {e}",
+    msg_deep_running:
+      "Deep scan: searching {nets} for open Tuya ports and trying the local keys of devices without a working connection. This can take a few minutes…",
+    msg_deep_done:
+      "Deep scan done in {s}s: {open} open Tuya ports, {unclaimed} not yet linked, {found} newly found{names}.",
+    msg_deep_unmatched: " Open ports without a matching key: {ips}.",
+    deep_tip: "For devices that don't announce themselves: sweeps the subnet for TCP 6668 and matches local keys",
     msg_probe_ok: "Test {name}: OK (v{version}, {ms} ms)",
     msg_probe_fail: "Test {name}: {error}",
     msg_probe_error: "Test error: {e}",
@@ -94,6 +101,7 @@ const I18N = {
     title: "Tuya Local",
     btn_refresh: "Vernieuw cloud",
     btn_scan: "Scan LAN",
+    btn_deep: "Diepe scan",
     btn_probe_all: "Test alles",
     btn_export: "Exporteer JSON",
     btn_probe: "Test lokaal",
@@ -145,6 +153,12 @@ const I18N = {
     msg_error: "Fout: {e}",
     msg_scanning: "LAN scannen (12 s)… apparaten sturen elke ~5 s een broadcast.",
     msg_scan_error: "Scan fout: {e}",
+    msg_deep_running:
+      "Diepe scan: {nets} doorzoeken op open Tuya-poorten en de local keys proberen van apparaten zonder werkende verbinding. Dit kan enkele minuten duren…",
+    msg_deep_done:
+      "Diepe scan klaar in {s}s: {open} open Tuya-poorten, {unclaimed} nog niet gekoppeld, {found} nieuw gevonden{names}.",
+    msg_deep_unmatched: " Open poorten zonder passende key: {ips}.",
+    deep_tip: "Voor apparaten die zich niet aankondigen: doorzoekt het subnet op TCP 6668 en koppelt local keys",
     msg_probe_ok: "Test {name}: OK (v{version}, {ms} ms)",
     msg_probe_fail: "Test {name}: {error}",
     msg_probe_error: "Test fout: {e}",
@@ -266,6 +280,31 @@ class TuyaLocalManagerPanel extends HTMLElement {
     }
     this._busy.delete("scan");
     await this._load(false);
+  }
+
+  async _deepScan() {
+    this._busy.add("deep");
+    this._setMsg(this._t("msg_deep_running", { nets: "LAN" }));
+    let msg;
+    let isErr = false;
+    try {
+      const r = await this._ws("deep_scan");
+      const names = r.matches.length ? ": " + r.matches.map((m) => `${m.name} (${m.ip}, v${m.version})`).join(", ") : "";
+      msg = this._t("msg_deep_done", {
+        s: r.seconds,
+        open: r.open,
+        unclaimed: r.unclaimed,
+        found: r.matches.length,
+        names,
+      });
+      if (r.unmatched_ips.length) msg += this._t("msg_deep_unmatched", { ips: r.unmatched_ips.join(", ") });
+    } catch (e) {
+      msg = this._t("msg_scan_error", { e: this._err(e) });
+      isErr = true;
+    }
+    this._busy.delete("deep");
+    await this._load(false);
+    this._setMsg(msg, isErr);
   }
 
   async _probe(id) {
@@ -487,6 +526,7 @@ class TuyaLocalManagerPanel extends HTMLElement {
         <span class="grow"></span>
         <button data-act="refresh">${esc(t("btn_refresh"))}</button>
         <button data-act="scan" ${this._busy.has("scan") ? "disabled" : ""}>${esc(t("btn_scan"))}</button>
+        <button data-act="deep" title="${esc(t("deep_tip"))}" ${this._busy.has("deep") ? "disabled" : ""}>${esc(t("btn_deep"))}${this._busy.has("deep") ? " …" : ""}</button>
         <button data-act="probe-all">${esc(t("btn_probe_all"))}</button>
         <button data-act="export">${esc(t("btn_export"))}</button>
       </div>
@@ -550,6 +590,8 @@ class TuyaLocalManagerPanel extends HTMLElement {
         return this._load(true);
       case "scan":
         return this._scan();
+      case "deep":
+        return this._deepScan();
       case "probe-all":
         return this._probeAll();
       case "export":

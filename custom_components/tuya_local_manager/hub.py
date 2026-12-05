@@ -24,6 +24,7 @@ class LocalManagerHub:
         self.cloud = CloudSource(hass, entry)
         self.store = LocalDataStore(hass)
         self.discovery = TuyaDiscovery(hass, self._on_discovered)
+        self.deep_scan_running = False
 
     async def async_start(self) -> None:
         await self.store.async_load()
