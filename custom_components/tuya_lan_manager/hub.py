@@ -101,9 +101,14 @@ class LocalManagerHub:
                 mapping,
                 local_device.id,
             )
+            main_switches = [
+                d for d in descs if d.platform == "switch" and d.entity_category is None
+            ]
             for desc in descs:
-                if desc.platform == "light":
-                    desc.name = None  # main feature: the entity is named after the device
+                if desc.platform == "light" or (len(main_switches) == 1 and desc is main_switches[0]):
+                    # main feature: the entity is named after the device ("Terras verlichting",
+                    # not "Switch"), so HA 2026.11+ shows a useful name everywhere
+                    desc.name = None
                     continue
                 desc.name = (mapping.get(desc.code) or {}).get("original_name") or desc.name
                 if desc.extra.get("number") and desc.name and not desc.name.endswith(desc.extra["number"]):

@@ -162,6 +162,7 @@ While a scan or test runs, a progress card shows what is happening. For a deep s
 | Cloud entity | `switch.power_plug_001` | Renamed to `switch.power_plug_001_cloud`, **disabled**, label **Tuya Cloud** |
 | Label | – | **Tuya Local** on the local entities |
 | Extra entity | – | `binary_sensor.<device>_local_connection` (diagnostic) |
+| Display name | "Switch" (entity name only, in the automation editor since HA 2026.11) | The main switch of a device with **one** switch (relay, single plug) and lights are named after the device, e.g. "Terrace lights". Power strips keep "Socket 1"… A name you set yourself always wins. |
 
 Local entities have these attributes (Settings → Entities → the entity → ⋮ → Details):
 
