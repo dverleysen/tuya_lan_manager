@@ -18,7 +18,7 @@ from .hub import LocalManagerHub
 
 TuyaLocalConfigEntry = ConfigEntry  # runtime_data: LocalManagerHub
 
-_VERSION = "0.5.2"
+_VERSION = "0.5.3"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.LIGHT, Platform.SENSOR, Platform.SWITCH]
 
 

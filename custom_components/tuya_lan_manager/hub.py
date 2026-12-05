@@ -56,6 +56,7 @@ class LocalManagerHub:
         self.store = LocalDataStore(hass)
         self.discovery = TuyaDiscovery(hass, self._on_discovered)
         self.deep_scan_running = False
+        self.deep_scan_progress: dict[str, Any] = {}
         self.runtimes: dict[str, DeviceRuntime] = {}
         self._unsub_fallback = None
 

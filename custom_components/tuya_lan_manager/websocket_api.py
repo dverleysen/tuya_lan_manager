@@ -35,6 +35,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_export)
     websocket_api.async_register_command(hass, ws_local_control)
     websocket_api.async_register_command(hass, ws_switch_test)
+    websocket_api.async_register_command(hass, ws_deep_scan_progress)
 
 
 def _status(hub) -> dict[str, Any]:
@@ -160,3 +161,12 @@ async def ws_local_control(hass: HomeAssistant, connection: websocket_api.Active
 async def ws_switch_test(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Toggle a device off/on (or on/off) over the LAN only, to prove local control works without the cloud."""
     connection.send_result(msg["id"], await _hub(hass).async_switch_test(msg["device_id"]))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/deep_scan_progress"})
+@callback
+def ws_deep_scan_progress(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Progress of a running deep scan, polled by the panel."""
+    hub = _hub(hass)
+    connection.send_result(msg["id"], {"running": hub.deep_scan_running, **hub.deep_scan_progress})

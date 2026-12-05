@@ -37,7 +37,15 @@ async def async_local_networks(hass: HomeAssistant) -> list[ipaddress.IPv4Networ
     return nets
 
 
-async def _port_open(ip: str, sem: asyncio.Semaphore) -> bool:
+async def _port_open(ip: str, sem: asyncio.Semaphore, progress: dict[str, Any] | None = None) -> bool:
+    try:
+        return await _port_open_inner(ip, sem)
+    finally:
+        if progress is not None:
+            progress["done"] += 1
+
+
+async def _port_open_inner(ip: str, sem: asyncio.Semaphore) -> bool:
     async with sem:
         try:
             _, writer = await asyncio.wait_for(asyncio.open_connection(ip, LOCAL_TCP_PORT), CONNECT_TIMEOUT)
@@ -51,7 +59,7 @@ async def _port_open(ip: str, sem: asyncio.Semaphore) -> bool:
         return True
 
 
-async def async_sweep(hass: HomeAssistant) -> list[str]:
+async def async_sweep(hass: HomeAssistant, progress: dict[str, Any] | None = None) -> list[str]:
     """Return all IPs in the local subnets with TCP 6668 open."""
     own = set()
     hosts: list[str] = []
@@ -61,14 +69,20 @@ async def async_sweep(hass: HomeAssistant) -> list[str]:
     for net in await async_local_networks(hass):
         hosts += [str(h) for h in net.hosts() if str(h) not in own]
     sem = asyncio.Semaphore(SWEEP_CONCURRENCY)
-    results = await asyncio.gather(*(_port_open(h, sem) for h in hosts))
+    if progress is not None:
+        progress.update(phase="sweep", done=0, total=len(hosts))
+    results = await asyncio.gather(*(_port_open(h, sem, progress) for h in hosts))
     return [h for h, ok in zip(hosts, results) if ok]
 
 
 async def async_deep_scan(hub: LocalManagerHub) -> dict[str, Any]:
     hass = hub.hass
     started = time.monotonic()
-    open_ips = await async_sweep(hass)
+    progress = hub.deep_scan_progress
+    progress.clear()
+    progress.update(phase="sweep", done=0, total=0, open=0, found=0, started=time.time())
+    open_ips = await async_sweep(hass, progress)
+    progress["open"] = len(open_ips)
 
     devices = await hub.cloud.async_get_devices()
     working_ips = set()
@@ -91,6 +105,7 @@ async def async_deep_scan(hub: LocalManagerHub) -> dict[str, Any]:
 
     claimed: set[str] = set()
     matches: list[dict[str, Any]] = []
+    progress.update(phase="match", done=0, total=len(free_ips))
 
     async def _match_ip(ip: str) -> None:
         for dev in candidates:
@@ -104,6 +119,7 @@ async def async_deep_scan(hub: LocalManagerHub) -> dict[str, Any]:
                 claimed.add(dev["id"])
                 hub.store.update(dev["id"], ip=ip, version=result["version"], manual_ip=None, probe=result)
                 matches.append({"id": dev["id"], "name": dev["name"], "ip": ip, "version": result["version"]})
+                progress["found"] = len(matches)
                 return
 
     # Different IPs in parallel (each device accepts one connection, each IP is one device)
@@ -111,10 +127,14 @@ async def async_deep_scan(hub: LocalManagerHub) -> dict[str, Any]:
 
     async def _guarded(ip: str) -> None:
         async with sem:
-            await _match_ip(ip)
+            try:
+                await _match_ip(ip)
+            finally:
+                progress["done"] += 1
 
     await asyncio.gather(*(_guarded(ip) for ip in free_ips))
 
+    progress["phase"] = "done"
     unmatched = [ip for ip in free_ips if ip not in {m["ip"] for m in matches}]
     return {
         "networks": [str(n) for n in await async_local_networks(hass)],

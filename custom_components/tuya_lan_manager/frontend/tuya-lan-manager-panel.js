@@ -96,6 +96,17 @@ const I18N = {
     msg_probe_fail: "Test {name}: {error}",
     msg_probe_error: "Test error: {e}",
     msg_testing: "Testing: {name} ({i}/{n})",
+    pg_refresh: "Refreshing cloud data",
+    pg_load: "Loading devices",
+    pg_scan: "Scanning the LAN",
+    pg_scan_detail: "Listening for device broadcasts · {s} s left",
+    pg_deep: "Deep scan",
+    pg_deep_start: "Preparing…",
+    pg_deep_sweep: "Step 1/2 · checking {done} of {total} addresses for Tuya port 6668 · {open} found",
+    pg_deep_match: "Step 2/2 · trying local keys on {done} of {total} open ports · {found} matched",
+    pg_test: "Testing devices locally",
+    pg_test_detail: "{name} · {i} of {n}",
+    dismiss: "Dismiss",
     msg_done: "Done: {ok} of {n} tested devices answer locally.",
     prompt_ip: "LAN IP for {name}. Leave empty to use the address found by the scan.",
     dlg_ip_title: "Set LAN IP",
@@ -217,6 +228,17 @@ const I18N = {
     msg_probe_fail: "Test {name}: {error}",
     msg_probe_error: "Test fout: {e}",
     msg_testing: "Testen: {name} ({i}/{n})",
+    pg_refresh: "Cloudgegevens vernieuwen",
+    pg_load: "Apparaten laden",
+    pg_scan: "LAN scannen",
+    pg_scan_detail: "Luisteren naar broadcasts van apparaten · nog {s} s",
+    pg_deep: "Diepe scan",
+    pg_deep_start: "Voorbereiden…",
+    pg_deep_sweep: "Stap 1/2 · {done} van {total} adressen gecontroleerd op Tuya-poort 6668 · {open} gevonden",
+    pg_deep_match: "Stap 2/2 · local keys proberen op {done} van {total} open poorten · {found} gekoppeld",
+    pg_test: "Apparaten lokaal testen",
+    pg_test_detail: "{name} · {i} van {n}",
+    dismiss: "Sluiten",
     msg_done: "Klaar: {ok} van {n} geteste apparaten antwoorden lokaal.",
     prompt_ip: "LAN-IP voor {name}. Laat leeg om het adres uit de scan te gebruiken.",
     dlg_ip_title: "LAN-IP instellen",
@@ -276,6 +298,47 @@ class TuyaLanManagerPanel extends HTMLElement {
     this._loaded = false;
     this._lang = "en";
     this._dlg = null;
+    this._progress = null;
+  }
+
+  /* ---------- progress card ---------- */
+  _progressStart(label, detail = "", value = null) {
+    this._progress = { label, detail, value };
+    this._render();
+  }
+
+  _progressUpdate(patch) {
+    if (!this._progress) return;
+    Object.assign(this._progress, patch);
+    const box = this.shadowRoot.querySelector(".progress");
+    if (!box) return this._render();
+    const p = this._progress;
+    box.querySelector(".pg-label").textContent = p.label;
+    box.querySelector(".pg-detail").textContent = p.detail || "";
+    box.querySelector(".pg-pct").textContent = p.value == null ? "" : Math.round(p.value * 100) + "%";
+    box.querySelector(".pg-track").classList.toggle("indeterminate", p.value == null);
+    box.querySelector(".pg-fill").style.width = p.value == null ? "" : Math.max(2, p.value * 100) + "%";
+  }
+
+  _progressEnd() {
+    this._progress = null;
+    this._render();
+  }
+
+  _progressHtml() {
+    const p = this._progress;
+    if (!p) return "";
+    const det = p.value == null;
+    return `
+      <div class="progress" role="status" aria-live="polite">
+        <div class="pg-head">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="pg-label">${esc(p.label)}</span>
+          <span class="pg-pct">${det ? "" : Math.round(p.value * 100) + "%"}</span>
+        </div>
+        <div class="pg-track ${det ? "indeterminate" : ""}"><div class="pg-fill" style="${det ? "" : `width:${Math.max(2, p.value * 100)}%`}"></div></div>
+        <div class="pg-detail">${esc(p.detail || "")}</div>
+      </div>`;
   }
 
   /**
@@ -385,33 +448,68 @@ class TuyaLanManagerPanel extends HTMLElement {
   }
 
   async _load(refresh) {
-    this._setMsg(this._t(refresh ? "msg_refreshing" : "msg_loading"));
+    const own = !this._progress;
+    if (own) this._progressStart(this._t(refresh ? "pg_refresh" : "pg_load"), "", null);
+    if (refresh) this._busy.add("refresh");
+    let err = null;
     try {
       const res = await this._ws("devices", { refresh });
       this._devices = res.devices;
       this._status = res.status;
-      this._setMsg("");
     } catch (e) {
-      this._setMsg(this._t("msg_error", { e: this._err(e) }), true);
+      err = e;
     }
-    this._render();
+    this._busy.delete("refresh");
+    if (own) this._progressEnd();
+    if (err) this._setMsg(this._t("msg_error", { e: this._err(err) }), true);
+    else this._render();
   }
 
   async _scan() {
+    const SECONDS = 12;
     this._busy.add("scan");
-    this._setMsg(this._t("msg_scanning"));
+    this._setMsg("");
+    const t0 = Date.now();
+    const tick = () => {
+      const el = (Date.now() - t0) / 1000;
+      this._progressUpdate({
+        value: Math.min(el / SECONDS, 0.99),
+        detail: this._t("pg_scan_detail", { s: Math.max(0, Math.ceil(SECONDS - el)) }),
+      });
+    };
+    this._progressStart(this._t("pg_scan"), this._t("pg_scan_detail", { s: SECONDS }), 0);
+    const timer = setInterval(tick, 200);
+    let err = null;
     try {
-      await this._ws("scan", { seconds: 12 });
+      await this._ws("scan", { seconds: SECONDS });
     } catch (e) {
-      this._setMsg(this._t("msg_scan_error", { e: this._err(e) }), true);
+      err = e;
     }
+    clearInterval(timer);
     this._busy.delete("scan");
+    this._progressEnd();
     await this._load(false);
+    if (err) this._setMsg(this._t("msg_scan_error", { e: this._err(err) }), true);
   }
 
   async _deepScan() {
     this._busy.add("deep");
-    this._setMsg(this._t("msg_deep_running", { nets: "LAN" }));
+    this._setMsg("");
+    this._progressStart(this._t("pg_deep"), this._t("pg_deep_start"), null);
+    const poll = setInterval(async () => {
+      try {
+        const p = await this._ws("deep_scan_progress");
+        if (p.phase === "sweep" && p.total)
+          this._progressUpdate({ value: 0.6 * (p.done / p.total), detail: this._t("pg_deep_sweep", p) });
+        else if (p.phase === "match")
+          this._progressUpdate({
+            value: 0.6 + 0.4 * (p.total ? p.done / p.total : 1),
+            detail: this._t("pg_deep_match", p),
+          });
+      } catch (e) {
+        /* ignore: next poll */
+      }
+    }, 700);
     let msg;
     let isErr = false;
     try {
@@ -429,9 +527,11 @@ class TuyaLanManagerPanel extends HTMLElement {
       msg = this._t("msg_scan_error", { e: this._err(e) });
       isErr = true;
     }
+    clearInterval(poll);
     this._busy.delete("deep");
+    this._progressEnd();
     await this._load(false);
-    this._setMsg(msg, isErr);
+    this._setMsg(msg, isErr ? "error" : "success");
   }
 
   async _localControl(id) {
@@ -458,8 +558,8 @@ class TuyaLanManagerPanel extends HTMLElement {
     this._busy.delete(id);
     await this._load(false);
     const nd = this._devices.find((x) => x.id === id);
-    if (enable) this._setMsg(this._t("lc_done_on", { name: d.name, ids: (nd?.local.entities || []).filter(Boolean).join(", ") }));
-    else this._setMsg(this._t("lc_done_off", { name: d.name }));
+    if (enable) this._setMsg(this._t("lc_done_on", { name: d.name, ids: (nd?.local.entities || []).filter(Boolean).join(", ") }), "success");
+    else this._setMsg(this._t("lc_done_off", { name: d.name }), "success");
   }
 
   async _switchTest(id) {
@@ -482,7 +582,7 @@ class TuyaLanManagerPanel extends HTMLElement {
       if (r.ok) {
         const f = this._t(r.steps[0].value ? "st_on" : "st_off");
         const s = this._t(r.steps[1].value ? "st_on" : "st_off");
-        this._setMsg(this._t("swtest_ok", { name: d.name, first: f, second: s, ms1: r.steps[0].ms, ms2: r.steps[1].ms }));
+        this._setMsg(this._t("swtest_ok", { name: d.name, first: f, second: s, ms1: r.steps[0].ms, ms2: r.steps[1].ms }), "success");
       } else {
         const e = this._t("swtest_e_" + r.error) + (r.detail ? ` (${r.detail})` : "");
         this._setMsg(this._t("swtest_fail", { name: d.name, e }), true);
@@ -541,10 +641,15 @@ class TuyaLanManagerPanel extends HTMLElement {
 
   async _probeAll() {
     const targets = this._devices.filter((d) => d.local.ip && d.local_key);
+    this._busy.add("probe-all");
+    this._setMsg("");
+    this._progressStart(this._t("pg_test"), "", 0);
     for (const [i, d] of targets.entries()) {
-      this._setMsg(this._t("msg_testing", { name: d.name, i: i + 1, n: targets.length }));
+      this._progressUpdate({
+        value: i / targets.length,
+        detail: this._t("pg_test_detail", { name: d.name, i: i + 1, n: targets.length }),
+      });
       this._busy.add(d.id);
-      this._render();
       try {
         await this._ws("probe", { device_id: d.id });
       } catch (e) {
@@ -552,9 +657,12 @@ class TuyaLanManagerPanel extends HTMLElement {
       }
       this._busy.delete(d.id);
     }
+    this._progressUpdate({ value: 1 });
+    this._busy.delete("probe-all");
+    this._progressEnd();
     await this._load(false);
     const ok = this._devices.filter((d) => d.local.state === "ok").length;
-    this._setMsg(this._t("msg_done", { ok, n: targets.length }));
+    this._setMsg(this._t("msg_done", { ok, n: targets.length }), "success");
   }
 
   async _setIp(id) {
@@ -604,7 +712,7 @@ class TuyaLanManagerPanel extends HTMLElement {
 
   _setMsg(text, error = false) {
     this._message = text;
-    this._messageError = error;
+    this._messageKind = error === true ? "error" : error || "info";
     this._render();
   }
 
@@ -711,13 +819,13 @@ class TuyaLanManagerPanel extends HTMLElement {
     const st = this._status;
     const portWarn =
       st && Object.keys(st.port_errors || {}).length
-        ? `<div class="msg err">${esc(
+        ? `<div class="msg warn"><span class="msg-ic" aria-hidden="true">!</span><span class="msg-text">${esc(
             t("port_warn", {
               ports: Object.entries(st.port_errors)
                 .map(([p, e]) => `${p} (${e})`)
                 .join(", "),
             })
-          )}</div>`
+          )}</span></div>`
         : "";
     const searchFocused = this.shadowRoot.activeElement?.id === "search";
     const filters = [
@@ -731,10 +839,10 @@ class TuyaLanManagerPanel extends HTMLElement {
         ${this._narrow ? `<ha-menu-button></ha-menu-button>` : ""}
         <h1>${esc(t("title"))}</h1>
         <span class="grow"></span>
-        <button data-act="refresh">${esc(t("btn_refresh"))}</button>
-        <button data-act="scan" ${this._busy.has("scan") ? "disabled" : ""}>${esc(t("btn_scan"))}</button>
-        <button data-act="deep" title="${esc(t("deep_tip"))}" ${this._busy.has("deep") ? "disabled" : ""}>${esc(t("btn_deep"))}${this._busy.has("deep") ? " …" : ""}</button>
-        <button data-act="probe-all">${esc(t("btn_probe_all"))}</button>
+        <button data-act="refresh" ${this._progress ? "disabled" : ""}>${esc(t("btn_refresh"))}</button>
+        <button data-act="scan" ${this._progress ? "disabled" : ""}>${esc(t("btn_scan"))}</button>
+        <button data-act="deep" title="${esc(t("deep_tip"))}" ${this._progress ? "disabled" : ""}>${esc(t("btn_deep"))}</button>
+        <button data-act="probe-all" ${this._progress ? "disabled" : ""}>${esc(t("btn_probe_all"))}</button>
         <button data-act="export">${esc(t("btn_export"))}</button>
       </div>
       <div class="content">
@@ -752,7 +860,16 @@ class TuyaLanManagerPanel extends HTMLElement {
           }
         </div>
         ${portWarn}
-        ${this._message ? `<div class="msg ${this._messageError ? "err" : ""}">${esc(this._message)}</div>` : ""}
+        ${this._progressHtml()}
+        ${
+          this._message
+            ? `<div class="msg ${this._messageKind}" role="${this._messageKind === "error" ? "alert" : "status"}">
+                 <span class="msg-ic" aria-hidden="true">${{ error: "!", success: "✓", info: "i" }[this._messageKind] || "i"}</span>
+                 <span class="msg-text">${esc(this._message)}</span>
+                 <button class="icon msg-x" data-act="dismiss" title="${esc(t("dismiss"))}" aria-label="${esc(t("dismiss"))}">✕</button>
+               </div>`
+            : ""
+        }
         <div class="filters">
           <input id="search" placeholder="${esc(t("search"))}" value="${esc(this._search)}">
           ${filters
@@ -808,6 +925,8 @@ class TuyaLanManagerPanel extends HTMLElement {
         return this._probeAll();
       case "export":
         return this._export();
+      case "dismiss":
+        return this._setMsg("");
       case "filter":
         this._filter = id;
         return this._render();
@@ -845,9 +964,38 @@ const STYLE = `
   button.icon { padding:2px 5px; border:none; background:none; font-size:14px; }
   button.link { border:none; background:none; padding:0 4px 0 0; color:var(--primary-color); }
   .summary { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:12px; font-size:14px; }
-  .msg { padding:8px 12px; border-radius:6px; margin-bottom:12px; background:var(--card-background-color);
-    border-left:4px solid var(--primary-color); }
-  .msg.err { border-left-color:var(--error-color, #db4437); }
+  /* Messages: tinted box with a round icon, in the spirit of HA's ha-alert */
+  .msg { --c: var(--info-color, #039be5); display:flex; align-items:flex-start; gap:12px; padding:10px 8px 10px 12px;
+    margin-bottom:12px; border-radius:8px; font-size:14px; line-height:1.4;
+    background:color-mix(in srgb, var(--c) 12%, var(--card-background-color, #fff)); }
+  .msg.success { --c: var(--success-color, #43a047); }
+  .msg.error { --c: var(--error-color, #db4437); }
+  .msg.warn { --c: var(--warning-color, #ffa600); }
+  .msg-ic { flex:none; width:20px; height:20px; border-radius:50%; background:var(--c); color:#fff;
+    display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; margin-top:1px; }
+  .msg-text { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .msg-x { flex:none; color:var(--secondary-text-color); font-size:12px; padding:2px 6px; }
+
+  /* Progress card */
+  .progress { background:var(--card-background-color); border-radius:var(--ha-card-border-radius, 12px);
+    box-shadow:var(--ha-card-box-shadow, 0 1px 2px rgba(0,0,0,.15)); padding:14px 16px; margin-bottom:12px; }
+  .pg-head { display:flex; align-items:center; gap:10px; font-size:15px; font-weight:500; }
+  .pg-label { flex:1; }
+  .pg-pct { font-variant-numeric:tabular-nums; color:var(--secondary-text-color); font-weight:400; font-size:13px; }
+  .pg-track { position:relative; height:6px; border-radius:3px; overflow:hidden; margin:10px 0 8px;
+    background:color-mix(in srgb, var(--primary-color) 18%, transparent); }
+  .pg-fill { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:3px; background:var(--primary-color);
+    transition:width .3s ease; }
+  .pg-track.indeterminate .pg-fill { width:35%; animation:pg-slide 1.3s ease-in-out infinite; transition:none; }
+  @keyframes pg-slide { from { left:-35%; } to { left:100%; } }
+  .pg-detail { font-size:12px; color:var(--secondary-text-color); min-height:16px; font-variant-numeric:tabular-nums; }
+  .spinner { width:16px; height:16px; border-radius:50%; flex:none;
+    border:2px solid color-mix(in srgb, var(--primary-color) 25%, transparent); border-top-color:var(--primary-color);
+    animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner, .pg-track.indeterminate .pg-fill { animation-duration:3s; }
+  }
   .filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   #search { flex:1; min-width:180px; padding:7px 10px; border-radius:6px; border:1px solid var(--divider-color);
     background:var(--card-background-color); color:var(--primary-text-color); font:inherit; }
