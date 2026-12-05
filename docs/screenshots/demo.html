@@ -121,7 +121,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const root = panel.shadowRoot;
   // Blur device IDs and keys (made up anyway, but they are the secrets in real life)
   const blur = document.createElement("style");
-  blur.textContent = "code.id, td.c-key code, .grid code { filter: blur(4px); }";
+  blur.textContent = "code.id, td.c-key code, .grid code, .cloud-ip { filter: blur(4px); }";
   const keepBlur = new MutationObserver(() => { if (!root.contains(blur)) root.appendChild(blur); });
   root.appendChild(blur);
   keepBlur.observe(root, { childList: true });

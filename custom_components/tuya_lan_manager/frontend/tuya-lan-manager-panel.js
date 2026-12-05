@@ -1093,7 +1093,7 @@ class TuyaLanManagerPanel extends HTMLElement {
     return `
       <div class="grid">
         <div><b>${esc(t("d_last_test"))}</b> ${probeTxt}</div>
-        <div><b>${esc(t("d_cloud_ip"))}</b> ${esc(d.cloud_ip || "—")}</div>
+        <div><b>${esc(t("d_cloud_ip"))}</b> <span class="cloud-ip">${esc(d.cloud_ip || "—")}</span></div>
         <div><b>${esc(t("d_product"))}</b> <code>${esc(d.product_id)}</code></div>
         <div><b>${esc(t("d_support_local"))}</b> ${esc(t(d.support_local ? "yes" : "no_unknown"))}</div>
         ${d.sub ? `<div><b>${esc(t("d_node"))}</b> <code>${esc(d.node_id || "")}</code> ${esc(t("d_via_gw"))}</div>` : ""}
