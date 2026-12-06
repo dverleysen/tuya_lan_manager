@@ -45,6 +45,7 @@ Tuya LAN Manager collects these four for every device and then talks to the devi
 
 ## Installation
 
+<!-- ha-marketplace:exclude-start -->
 ### Option A: Marketplace (Home Assistant 2026.11 or newer)
 
 Since 2026.11, HACS is built into Home Assistant as the **Marketplace**.
@@ -67,6 +68,7 @@ Inclusion in the default Marketplace list has been requested ([hacs/default#1567
 1. Copy `custom_components/tuya_lan_manager` into `/config/custom_components/`.
 2. **Restart Home Assistant.**
 
+<!-- ha-marketplace:exclude-end -->
 ### Add the integration
 
 1. **Settings → Devices & services → Add integration → Tuya LAN Manager.**
