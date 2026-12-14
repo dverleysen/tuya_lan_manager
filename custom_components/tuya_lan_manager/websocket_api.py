@@ -41,7 +41,7 @@ def async_register(hass: HomeAssistant) -> None:
 
 def _status(hub) -> dict[str, Any]:
     return {
-        "source": hub.cloud.mode,
+        "source": "qr",
         "listening_ports": [p for p in (6666, 6667, 7000) if p not in hub.discovery.port_errors],
         "port_errors": {str(k): v for k, v in hub.discovery.port_errors.items()},
         "discovered": len(hub.discovery.found),

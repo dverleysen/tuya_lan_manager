@@ -1,21 +1,20 @@
-"""Read Tuya cloud devices (incl. local_key) from the core tuya integration or an own login."""
+"""Tuya cloud devices (incl. local_key) via our own Smart Life QR login."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from tuya_sharing import CustomerDevice, Manager, SharingDeviceListener, SharingTokenListener
 
 from .const import (
     CONF_ENDPOINT,
-    CONF_SOURCE,
     CONF_TERMINAL_ID,
     CONF_TOKEN_INFO,
-    CONF_TUYA_ENTRY_ID,
     CONF_USER_CODE,
     LOGGER,
-    SOURCE_QR,
     TUYA_CLIENT_ID,
 )
 
@@ -79,42 +78,42 @@ def device_to_dict(device: Any) -> dict[str, Any]:
     }
 
 
+class _DeviceListener(SharingDeviceListener):
+    """Forwards cloud push messages (MQ thread) to the hub."""
+
+    def __init__(self, on_update: Callable[[str], None]) -> None:
+        self._on_update = on_update
+
+    def update_device(
+        self,
+        device: CustomerDevice,
+        updated_status_properties: list[str] | None = None,
+        dp_timestamps: dict | None = None,
+    ) -> None:
+        self._on_update(device.id)
+
+    def add_device(self, device: CustomerDevice) -> None:
+        self._on_update(device.id)
+
+    def remove_device(self, device_id: str) -> None:
+        self._on_update(device_id)
+
+
 class CloudSource:
-    """Provides the device list for one config entry of this integration."""
+    """Device list, local keys and the live cloud state, from our own Smart Life login.
+
+    The login is independent of Home Assistant's Tuya integration: nothing of that
+    integration's internals is used.
+    """
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
-        self._own_manager: Any = None
+        self._manager: Manager | None = None
+        self.on_cloud_update: Callable[[str], None] | None = None  # called from the MQ thread
 
-    @property
-    def mode(self) -> str:
-        return self.entry.data.get(CONF_SOURCE, "")
-
-    def _tuya_manager(self) -> Any:
-        """Return the Manager of the core tuya integration (defensive)."""
-        entry_id = self.entry.data.get(CONF_TUYA_ENTRY_ID)
-        tuya_entry = self.hass.config_entries.async_get_entry(entry_id) if entry_id else None
-        if tuya_entry is None:
-            candidates = self.hass.config_entries.async_entries("tuya")
-            tuya_entry = candidates[0] if candidates else None
-        if tuya_entry is None:
-            raise CloudSourceError("No Tuya integration is configured in Home Assistant")
-        if tuya_entry.state is not ConfigEntryState.LOADED:
-            raise CloudSourceError(f"The Tuya integration is not loaded (state: {tuya_entry.state.value})")
-        runtime = getattr(tuya_entry, "runtime_data", None)
-        manager = getattr(runtime, "manager", None)
-        if manager is None or not hasattr(manager, "device_map"):
-            raise CloudSourceError(
-                "Could not read the device list from the Tuya integration; "
-                "its internals may have changed. Re-add this integration with your own QR login."
-            )
-        return manager
-
-    def _build_own_manager(self) -> Any:
-        """Create a tuya_sharing Manager from our own QR login (runs in executor)."""
-        from tuya_sharing import Manager, SharingTokenListener  # noqa: PLC0415
-
+    def _build_manager(self) -> Manager:
+        """Log in, load the devices and start the push channel (runs in the executor)."""
         hass = self.hass
         entry = self.entry
 
@@ -143,20 +142,33 @@ class CloudSource:
             _TokenListener(),
         )
         manager.update_device_cache()
+        # Push channel: keeps device_map (status, online) current, which the
+        # entities use while the LAN link of a device is down.
+        manager.add_device_listener(_DeviceListener(self._on_cloud_update))
+        manager.refresh_mq()
         return manager
 
-    async def async_get_manager(self, refresh: bool = False) -> Any:
-        """Return the tuya_sharing Manager in use."""
-        if self.mode == SOURCE_QR:
-            if self._own_manager is None:
-                try:
-                    self._own_manager = await self.hass.async_add_executor_job(self._build_own_manager)
-                except Exception as err:  # noqa: BLE001 - SDK raises generic errors
-                    raise CloudSourceError(f"Tuya cloud login failed: {err}") from err
-            elif refresh:
-                await self.hass.async_add_executor_job(self._own_manager.update_device_cache)
-            return self._own_manager
-        return self._tuya_manager()
+    def _on_cloud_update(self, dev_id: str) -> None:
+        if self.on_cloud_update is not None:
+            self.on_cloud_update(dev_id)
+
+    async def async_get_manager(self) -> Manager:
+        if self._manager is None:
+            try:
+                self._manager = await self.hass.async_add_executor_job(self._build_manager)
+            except Exception as err:  # noqa: BLE001 - SDK raises generic errors
+                raise CloudSourceError(f"Tuya cloud login failed: {err}") from err
+        return self._manager
+
+    async def async_refresh(self) -> None:
+        """Reload the device list and states from the cloud, then resubscribe the push channel."""
+        manager = await self.async_get_manager()
+
+        def _refresh() -> None:
+            manager.update_device_cache()
+            manager.refresh_mq()
+
+        await self.hass.async_add_executor_job(_refresh)
 
     async def async_send_commands(self, dev_id: str, commands: list[dict[str, Any]]) -> None:
         """Cloud fallback for commands."""
@@ -172,7 +184,9 @@ class CloudSource:
 
     async def async_get_devices(self, refresh: bool = False) -> list[dict[str, Any]]:
         """Return all cloud devices as plain dicts."""
-        manager = await self.async_get_manager(refresh)
+        if refresh:
+            await self.async_refresh()
+        manager = await self.async_get_manager()
         devices = []
         for device in list(manager.device_map.values()):
             try:
@@ -183,5 +197,6 @@ class CloudSource:
         return devices
 
     async def async_close(self) -> None:
-        if self._own_manager is not None and getattr(self._own_manager, "mq", None) is not None:
-            await self.hass.async_add_executor_job(self._own_manager.mq.stop)
+        manager, self._manager = self._manager, None
+        if manager is not None and manager.mq is not None:
+            await self.hass.async_add_executor_job(manager.mq.stop)

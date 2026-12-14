@@ -14,13 +14,12 @@ PANEL_STATIC_URL = f"/{DOMAIN}_static"
 STORAGE_KEY = f"{DOMAIN}.data"
 STORAGE_VERSION = 1
 
-# Config entry data
+# Config entry data. Up to 0.5.x an entry could also read the keys from the core
+# Tuya integration (source "tuya_entry"); such entries are asked to log in again.
 CONF_SOURCE = "source"
-SOURCE_TUYA_ENTRY = "tuya_entry"
 SOURCE_QR = "qr"
-CONF_TUYA_ENTRY_ID = "tuya_entry_id"
 
-# Own Smart Life login (fallback source); same fields as the core tuya integration
+# Own Smart Life login (QR code)
 CONF_USER_CODE = "user_code"
 CONF_TOKEN_INFO = "token_info"
 CONF_TERMINAL_ID = "terminal_id"

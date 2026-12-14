@@ -21,7 +21,7 @@ from .entity_map import EntityDesc, build_descriptions
 from .local_device import LocalDevice
 from .probe import probe_device
 from .store import LocalDataStore
-from .takeover import async_release, async_take_over
+from .takeover import async_init_own_labels, async_release, async_take_over
 
 
 def signal_update(dev_id: str) -> str:
@@ -59,14 +59,18 @@ class LocalManagerHub:
         self.deep_scan_progress: dict[str, Any] = {}
         self.runtimes: dict[str, DeviceRuntime] = {}
         self._unsub_fallback = None
+        self._unsub_cloud_poll = None
+        self.cloud.on_cloud_update = self._on_cloud_update
 
     async def async_start(self) -> None:
         await self.store.async_load()
+        async_init_own_labels(self.hass, self.entry, self.store)
         await self.discovery.async_start()
 
     async def async_stop(self) -> None:
-        if self._unsub_fallback:
-            self._unsub_fallback()
+        for unsub in (self._unsub_fallback, self._unsub_cloud_poll):
+            if unsub:
+                unsub()
         for rt in self.runtimes.values():
             if rt.worker:
                 rt.worker.stop()
@@ -99,6 +103,7 @@ class LocalManagerHub:
                 dev_id,
                 build_descriptions(device),
                 mapping,
+                self.store,
                 local_device.id,
             )
             main_switches = [
@@ -124,10 +129,33 @@ class LocalManagerHub:
                 LOGGER.warning("No LAN IP/version known for %s; it stays on the cloud until a scan finds it", device["name"])
             self.runtimes[dev_id] = rt
         self._unsub_fallback = async_track_time_interval(self.hass, self._refresh_fallback, timedelta(seconds=15))
+        self._unsub_cloud_poll = async_track_time_interval(
+            self.hass, self._async_poll_cloud, timedelta(minutes=5)
+        )
+
+    def _our_devices(self, dev_reg: dr.DeviceRegistry, dev_id: str) -> list[dr.DeviceEntry]:
+        """Device entries of this config entry for a Tuya device (current and pre-0.6 identifier)."""
+        idents = {(DOMAIN, dev_id), ("tuya", dev_id)}
+        return [
+            d
+            for d in dr.async_entries_for_config_entry(dev_reg, self.entry.entry_id)
+            if d.identifiers & idents
+        ]
 
     def _async_mirror_device(self, dev_reg: dr.DeviceRegistry, device: dict[str, Any]) -> dr.DeviceEntry:
-        """Our own device entry (HA keeps devices per integration), named and placed like the cloud one."""
-        ident = ("tuya", device["id"])
+        """Our own device entry, identified as (tuya_lan_manager, <device id>).
+
+        Name and area are copied from the Tuya integration's device only once,
+        when our device is created; after that they are the user's to change.
+        """
+        dev_id = device["id"]
+        ident = (DOMAIN, dev_id)
+        for existing in self._our_devices(dev_reg, dev_id):
+            if ident not in existing.identifiers:
+                # created by 0.5.x with the core integration's ("tuya", id): migrate, keep name and area
+                existing = dev_reg.async_update_device(existing.id, new_identifiers={ident}) or existing
+            return existing
+
         ours = dev_reg.async_get_or_create(
             config_entry_id=self.entry.entry_id,
             identifiers={ident},
@@ -136,23 +164,37 @@ class LocalManagerHub:
             model=device.get("product_name"),
         )
         cloud = next(
-            (
-                d
-                for d in dev_reg.async_get_devices(identifiers={ident})
-                if d.id != ours.id and getattr(d, "config_entry_id", None) != self.entry.entry_id
-            ),
+            (d for d in dev_reg.async_get_devices(identifiers={("tuya", dev_id)}) if d.id != ours.id),
             None,
         )
-        if cloud is not None:
-            wanted = {"name_by_user": cloud.name_by_user, "area_id": cloud.area_id}
-            if any(getattr(ours, k) != v for k, v in wanted.items()):
-                ours = dev_reg.async_update_device(ours.id, **wanted) or ours
+        if cloud is not None and (cloud.name_by_user or cloud.area_id):
+            ours = (
+                dev_reg.async_update_device(ours.id, name_by_user=cloud.name_by_user, area_id=cloud.area_id)
+                or ours
+            )
         return ours
 
     def _async_remove_device(self, dev_id: str) -> None:
         dev_reg = dr.async_get(self.hass)
-        for d in dev_reg.async_get_devices(identifiers={("tuya", dev_id)}, config_entry_id=self.entry.entry_id):
+        for d in self._our_devices(dev_reg, dev_id):
             dev_reg.async_remove_device(d.id)
+
+    def _on_cloud_update(self, dev_id: str) -> None:
+        """Cloud push for a device (MQ thread): refresh it when it runs on the cloud fallback."""
+        rt = self.runtimes.get(dev_id)
+        if rt is not None and not rt.connected:
+            dispatcher_send(self.hass, signal_update(dev_id))
+
+    async def _async_poll_cloud(self, _now: Any = None) -> None:
+        """Safety net next to the push channel: reload the cloud state while a device is on fallback."""
+        if not any(not rt.connected for rt in self.runtimes.values()):
+            return
+        try:
+            await self.cloud.async_refresh()
+        except Exception as err:  # noqa: BLE001 - SDK raises generic errors
+            LOGGER.debug("Cloud refresh failed: %s", err)
+            return
+        self._refresh_fallback()
 
     def _worker_dps(self, dev_id: str, dps: dict[str, Any]) -> None:
         """Called from a worker thread."""
@@ -200,7 +242,7 @@ class LocalManagerHub:
             self.store.update(dev_id, local_control=True)
         else:
             mapping = stored.get("takeover") or {}
-            async_release(self.hass, dev_id, mapping)
+            async_release(self.hass, self.store, dev_id, mapping)
             self._async_remove_device(dev_id)
             self.store.update(dev_id, local_control=False, takeover={})
         await self.store.async_save()

@@ -9,22 +9,35 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 
 from . import websocket_api
 from .cloud_source import CloudSourceError
-from .const import DOMAIN, LOGGER, PANEL_COMPONENT, PANEL_STATIC_URL, PANEL_URL
+from .const import (
+    CONF_SOURCE,
+    CONF_TOKEN_INFO,
+    DOMAIN,
+    LOGGER,
+    PANEL_COMPONENT,
+    PANEL_STATIC_URL,
+    PANEL_URL,
+    SOURCE_QR,
+)
 from .hub import LocalManagerHub
 from .store import LocalDataStore
-from .takeover import async_release, async_remove_labels
+from .takeover import async_init_own_labels, async_release, async_remove_labels
 
 TuyaLocalConfigEntry = ConfigEntry  # runtime_data: LocalManagerHub
 
-_VERSION = "0.5.11"
+_VERSION = "0.6.0"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.LIGHT, Platform.SENSOR, Platform.SWITCH]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: TuyaLocalConfigEntry) -> bool:
+    if entry.data.get(CONF_SOURCE) != SOURCE_QR or CONF_TOKEN_INFO not in entry.data:
+        # Set up with 0.5.x via the core Tuya integration: that source is gone,
+        # Home Assistant now asks for the Smart Life QR login (reauth).
+        raise ConfigEntryAuthFailed("Log in with the Smart Life app to keep using Tuya LAN Manager")
     hub = LocalManagerHub(hass, entry)
     await hub.async_start()
     entry.runtime_data = hub
@@ -65,13 +78,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: TuyaLocalConfigEntry) -
     """
     store = LocalDataStore(hass)
     await store.async_load()
+    async_init_own_labels(hass, entry, store)
     released = 0
     for dev_id, data in store.devices.items():
         mapping = data.get("takeover") or {}
         if mapping:
-            async_release(hass, dev_id, mapping)
+            async_release(hass, store, dev_id, mapping)
             released += 1
-    async_remove_labels(hass)
+    async_remove_labels(hass, store)
     await store.async_remove()
     for tuya_entry in hass.config_entries.async_entries("tuya"):
         if tuya_entry.state is ConfigEntryState.LOADED:

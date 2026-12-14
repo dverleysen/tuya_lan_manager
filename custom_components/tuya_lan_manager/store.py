@@ -16,10 +16,16 @@ class LocalDataStore:
     def __init__(self, hass: HomeAssistant) -> None:
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self.devices: dict[str, dict[str, Any]] = {}
+        self.meta: dict[str, Any] = {}  # integration-wide data, e.g. the IDs of labels we created
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         self.devices = data.get("devices", {})
+        self.meta = data.get("meta", {})
+
+    def update_meta(self, **values: Any) -> None:
+        self.meta.update(values)
+        self._store.async_delay_save(self._data, 5)
 
     def get(self, device_id: str) -> dict[str, Any]:
         return self.devices.setdefault(device_id, {})
@@ -35,7 +41,8 @@ class LocalDataStore:
     async def async_remove(self) -> None:
         """Delete the storage file (integration removed)."""
         self.devices = {}
+        self.meta = {}
         await self._store.async_remove()
 
     def _data(self) -> dict[str, Any]:
-        return {"devices": self.devices}
+        return {"devices": self.devices, "meta": self.meta}

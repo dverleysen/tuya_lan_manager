@@ -328,7 +328,7 @@ const HELP = {
     {
       title: "How to get started",
       dl: [
-        ["1. Refresh cloud", "Loads your devices and their local keys from Home Assistant's Tuya integration."],
+        ["1. Refresh cloud", "Loads your devices and their local keys from the Tuya cloud, with your Smart Life login."],
         ["2. Scan LAN", "Listens for device broadcasts to learn each IP address and protocol version. Use Deep scan for devices that don't broadcast."],
         ["3. Test", "Reads each device's status locally with its key. ✔ means it works without the cloud."],
         ["4. Use local control", "Per device, or with All local in the Getting started card."],
@@ -377,7 +377,7 @@ const HELP = {
     {
       title: "Hoe begin je",
       dl: [
-        ["1. Vernieuw cloud", "Laadt je toestellen en hun local keys uit de Tuya-integratie van Home Assistant."],
+        ["1. Vernieuw cloud", "Laadt je toestellen en hun local keys uit de Tuya-cloud, met je Smart Life-login."],
         ["2. Scan LAN", "Luistert naar broadcasts van toestellen om hun IP-adres en protocolversie te leren. Gebruik Diepe scan voor toestellen die geen broadcast sturen."],
         ["3. Testen", "Leest de status van elk toestel lokaal uit met zijn key. ✔ betekent dat het zonder cloud werkt."],
         ["4. Lokaal bedienen", "Per toestel, of met Alles lokaal in de kaart Aan de slag."],

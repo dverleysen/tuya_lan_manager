@@ -1,22 +1,22 @@
-"""Config flow: pick the existing Tuya integration as source, or log in with a Smart Life QR code."""
+"""Config flow: log in with the Smart Life app (QR code)."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntryState, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.helpers import selector
+from tuya_sharing import LoginControl
 
 from .const import (
     CONF_ENDPOINT,
     CONF_SOURCE,
     CONF_TERMINAL_ID,
     CONF_TOKEN_INFO,
-    CONF_TUYA_ENTRY_ID,
     CONF_USER_CODE,
     DOMAIN,
     SOURCE_QR,
-    SOURCE_TUYA_ENTRY,
     TUYA_CLIENT_ID,
     TUYA_SCHEMA,
 )
@@ -28,47 +28,28 @@ except ImportError:  # pragma: no cover
 
 
 class TuyaLocalManagerConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Handle the setup."""
+    """Handle the setup and re-authentication."""
 
     VERSION = 1
 
     def __init__(self) -> None:
-        self._login = None
+        self._login: LoginControl | None = None
         self._user_code = ""
         self._qr_code = ""
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        tuya_entries = [
-            e for e in self.hass.config_entries.async_entries("tuya") if e.state is ConfigEntryState.LOADED
-        ]
-        if user_input is not None:
-            choice = user_input[CONF_SOURCE]
-            if choice == SOURCE_QR:
-                return await self.async_step_qr_user()
-            return self.async_create_entry(
-                title="Tuya LAN Manager",
-                data={CONF_SOURCE: SOURCE_TUYA_ENTRY, CONF_TUYA_ENTRY_ID: choice},
-            )
+        return await self.async_step_qr_user(user_input)
 
-        options = [
-            selector.SelectOptionDict(value=e.entry_id, label=f"Tuya integration: {e.title}")
-            for e in tuya_entries
-        ]
-        options.append(selector.SelectOptionDict(value=SOURCE_QR, label="Own Smart Life login (QR code)"))
-        return self.async_show_form(
-            step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_SOURCE, default=options[0]["value"]): selector.SelectSelector(
-                        selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.LIST)
-                    )
-                }
-            ),
-        )
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Log in again: the token expired, or the entry still used the old 'existing Tuya integration' source."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is None:
+            return self.async_show_form(step_id="reauth_confirm")
+        return await self.async_step_qr_user()
 
     async def _async_get_qr(self, user_code: str) -> tuple[bool, dict[str, Any]]:
-        from tuya_sharing import LoginControl  # noqa: PLC0415
-
         if self._login is None:
             self._login = LoginControl()
         response = await self.hass.async_add_executor_job(
@@ -104,7 +85,7 @@ class TuyaLocalManagerConfigFlow(ConfigFlow, domain=DOMAIN):
             placeholders = {"msg": str(response.get("msg", "Unknown error")), "code": str(response.get("code", 0))}
         return self.async_show_form(
             step_id="qr_user",
-            data_schema=vol.Schema({vol.Required(CONF_USER_CODE): str}),
+            data_schema=vol.Schema({vol.Required(CONF_USER_CODE, default=self._user_code): str}),
             errors=errors,
             description_placeholders=placeholders,
         )
@@ -124,19 +105,20 @@ class TuyaLocalManagerConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors={"base": "login_error"},
                 description_placeholders={"msg": str(info.get("msg", "")), "code": str(info.get("code", 0))},
             )
-        return self.async_create_entry(
-            title=f"Tuya LAN Manager ({info.get('username', 'Smart Life')})",
-            data={
-                CONF_SOURCE: SOURCE_QR,
-                CONF_USER_CODE: self._user_code,
-                CONF_TOKEN_INFO: {
-                    "t": info["t"],
-                    "uid": info["uid"],
-                    "expire_time": info["expire_time"],
-                    "access_token": info["access_token"],
-                    "refresh_token": info["refresh_token"],
-                },
-                CONF_TERMINAL_ID: info[CONF_TERMINAL_ID],
-                CONF_ENDPOINT: info[CONF_ENDPOINT],
+        title = f"Tuya LAN Manager ({info.get('username', 'Smart Life')})"
+        data = {
+            CONF_SOURCE: SOURCE_QR,
+            CONF_USER_CODE: self._user_code,
+            CONF_TOKEN_INFO: {
+                "t": info["t"],
+                "uid": info["uid"],
+                "expire_time": info["expire_time"],
+                "access_token": info["access_token"],
+                "refresh_token": info["refresh_token"],
             },
-        )
+            CONF_TERMINAL_ID: info[CONF_TERMINAL_ID],
+            CONF_ENDPOINT: info[CONF_ENDPOINT],
+        }
+        if self.source == "reauth":
+            return self.async_update_reload_and_abort(self._get_reauth_entry(), title=title, data=data)
+        return self.async_create_entry(title=title, data=data)

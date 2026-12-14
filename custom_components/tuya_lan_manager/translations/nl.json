@@ -1,25 +1,25 @@
 {
   "config": {
     "abort": {
-      "single_instance_allowed": "Tuya LAN Manager is al ingesteld."
+      "single_instance_allowed": "Tuya LAN Manager is al ingesteld.",
+      "reauth_successful": "Opnieuw aangemeld. Tuya LAN Manager draait."
     },
     "error": {
       "login_error": "Aanmelden mislukt ({code}): {msg}"
     },
     "step": {
-      "user": {
-        "title": "Tuya LAN Manager",
-        "description": "Waar komen de apparatenlijst en local keys vandaan? De bestaande Tuya-integratie hergebruiken vraagt geen extra login. Open daarna **Tuya LAN Manager** in de zijbalk.",
-        "data": { "source": "Bron" }
-      },
       "qr_user": {
         "title": "Smart Life-login",
-        "description": "Vul de gebruikerscode in uit de Smart Life / Tuya Smart-app: Ik → Instellingen (tandwiel) → Account en beveiliging → Gebruikerscode.",
+        "description": "Tuya LAN Manager haalt de apparatenlijst en local keys op met een eigen login op je Smart Life / Tuya Smart-account. Vul de gebruikerscode in uit de app: Ik → Instellingen (tandwiel) → Account en beveiliging → Gebruikerscode. Open daarna **Tuya LAN Manager** in de zijbalk.",
         "data": { "user_code": "Gebruikerscode" }
       },
       "scan": {
         "title": "Scan de QR-code",
         "description": "Scan deze QR-code met de Smart Life-app (Ik → scan-icoon rechtsboven), bevestig in de app en klik daarna op Verzenden."
+      },
+      "reauth_confirm": {
+        "title": "Aanmelden met Smart Life",
+        "description": "Tuya LAN Manager heeft een nieuwe login op je Smart Life-account nodig. Versies tot 0.5 konden de sleutels uit de Tuya-integratie lezen; nu gebruikt hij altijd een eigen login. Je apparaten, entity-ID's en geschiedenis blijven behouden."
       }
     }
   }

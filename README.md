@@ -16,7 +16,7 @@ Most Tuya Wi-Fi devices also accept commands directly on TCP port 6668 of your L
 
 | What | Where it comes from |
 |---|---|
-| **Device ID** | Tuya cloud (via the Tuya integration) |
+| **Device ID** | Tuya cloud (via your Smart Life login) |
 | **Local key**: the AES key for the LAN protocol | Tuya cloud. Created when you pair the device in the app |
 | **LAN IP address** | The device's own UDP broadcasts on your LAN, or a network scan |
 | **Protocol version** (3.1 / 3.3 / 3.4 / 3.5) | Detected automatically |
@@ -25,7 +25,7 @@ Tuya LAN Manager collects these four for every device and then talks to the devi
 
 ### Do I still need the cloud?
 
-**To pair devices and fetch their keys, yes.** Pair devices in the Smart Life / Tuya app as usual. The app and cloud create the local key, and this integration reads it through Home Assistant's Tuya integration. You don't need a Tuya IoT developer account.
+**To pair devices and fetch their keys, yes.** Pair devices in the Smart Life / Tuya app as usual. The app and cloud create the local key, and this integration reads it with its own Smart Life login (QR code, the same way the core Tuya integration logs in). You don't need a Tuya IoT developer account.
 
 **For day-to-day control, no.** Once a device is under local control, on/off, brightness, colour and power readings go over the LAN, with typical response times of 0.2–0.4 s. The cloud is used only as a fallback when the local link is down.
 
@@ -35,9 +35,9 @@ Tuya LAN Manager collects these four for every device and then talks to the devi
 
 ## Requirements
 
-- Home Assistant 2025.x or newer. Tested on 2026.12.
-- The core **Tuya** integration, set up and working (Settings → Devices & services → Tuya, Smart Life login).
-  - Alternative: during setup you can log in with your own Smart Life QR code instead.
+- Home Assistant 2026.8 or newer. Tested on 2026.12.
+- A Smart Life / Tuya Smart app account with your devices, and the app on your phone to scan a QR code during setup.
+- Usually the core **Tuya** integration as well: Tuya LAN Manager takes over the entity IDs of its entities, so your automations and dashboards keep working. Tuya LAN Manager does not read anything from that integration; it has its own login.
 - Home Assistant and the Tuya devices on the same LAN / subnet, or reachable by IP when they are in another VLAN.
 - Recommended: a **fixed IP (DHCP reservation)** for each Tuya device in your router.
 
@@ -72,16 +72,17 @@ Inclusion in the default Marketplace list has been requested ([hacs/default#1567
 ### Add the integration
 
 1. **Settings → Devices & services → Add integration → Tuya LAN Manager.**
-2. Choose the source of your devices and keys:
-   - **Your existing Tuya integration** (recommended). Pick the Tuya entry from the list.
-   - **Own Smart Life login (QR code)**. Enter your Smart Life user code and scan the QR code with the app.
-3. Done. Only one instance is allowed.
+2. Enter your Smart Life **user code**: in the app, Me → Settings (gear) → Account and Security → User Code.
+3. Scan the QR code with the Smart Life app (Me → scan icon top right), confirm in the app and press **Submit**.
+4. Done. Only one instance is allowed.
+
+> **Upgrading from 0.5.x?** Earlier versions could read the keys from the core Tuya integration. That option is gone: after the update Home Assistant shows **Tuya LAN Manager: re-authentication required**. Press **Reconfigure**, enter your user code and scan the QR code. Your devices, entity IDs, names, areas and history are kept.
 
 ### What happens during installation
 
 Installing is **read-only**. Nothing changes on your devices or your existing entities until you press **Use local control** for a device.
 
-- The integration reads the device list, local keys and datapoint definitions from the Tuya integration.
+- The integration reads the device list, local keys and datapoint definitions from the Tuya cloud with its own login, and keeps a live connection for device status (used while a device's LAN link is down).
 - It starts listening for Tuya LAN broadcasts on UDP ports 6666, 6667 and 7000 to learn each device's IP address and protocol version.
 - A **Tuya LAN Manager** item appears in the sidebar. It is visible to administrators only.
 - No entities are created yet, and your Tuya cloud entities keep working exactly as before.
@@ -117,7 +118,7 @@ Click ▸ next to a device for its details: the last local test, and every datap
 
 Toolbar:
 
-- **Refresh cloud**: reloads names, keys and datapoints from the Tuya integration. Use it after pairing a new device or re-pairing an old one.
+- **Refresh cloud**: reloads names, keys and datapoints from the Tuya cloud. Use it after pairing a new device or re-pairing an old one.
 - **Scan LAN**: listens about 12 s for device broadcasts, and also asks v3.5 devices to announce themselves.
 - **Deep scan**: for devices that don't broadcast. It sweeps your subnet for TCP port 6668 and matches the local keys to the IPs it finds. It takes up to a minute.
 - **Test all**: reads every device's status locally with its key, without using the cloud.
@@ -218,7 +219,7 @@ Not happy with it? Removing the integration puts everything back the way it was.
 What **Delete** does automatically:
 
 - Every local entity is removed, and its entity ID goes back to the original Tuya cloud entity. That entity is enabled again, with its name, icon, area and labels, and with its full history and statistics.
-- The labels **Tuya Local** and **Tuya Cloud** and the integration's stored data (IPs, test results) are deleted.
+- The labels **Tuya Local** and **Tuya Cloud** are deleted if this integration created them (a label you made yourself with that name is left alone), and so is the integration's stored data (IPs, test results).
 - The Tuya integration is reloaded, so the cloud entities work again straight away.
 
 Your automations, scripts and dashboards keep working, because they still refer to the same entity IDs. Your devices themselves are never changed, since nothing is written to them other than normal on/off commands.
@@ -261,7 +262,6 @@ Diagnostics (Settings → Devices & services → Tuya LAN Manager → ⋮ → Do
 - **New-device notifications** with a one-click "use local control", an optional "new devices local automatically" setting, and an "all local" button.
 - **Repairs** when a device stays on cloud fallback.
 - More datapoints and device types: power-on behaviour, light scenes, timers, covers, fans, thermostats.
-- Optionally run fully without the core Tuya integration, fetching keys via the QR login only.
 
 ---
 

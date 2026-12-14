@@ -17,6 +17,7 @@ from homeassistant.helpers import entity_registry as er, label_registry as lr
 
 from .const import DOMAIN, LOGGER
 from .entity_map import EntityDesc
+from .store import LocalDataStore
 
 LABEL_LOCAL = "Tuya Local"
 LABEL_CLOUD = "Tuya Cloud"
@@ -30,16 +31,42 @@ def cloud_unique_id(dev_id: str, code: str) -> str:
     return f"tuya.{dev_id}{code}"
 
 
-def ensure_labels(hass: HomeAssistant) -> tuple[str, str]:
+def ensure_labels(hass: HomeAssistant, store: LocalDataStore) -> tuple[str, str]:
+    """IDs of the "Tuya Local" / "Tuya Cloud" labels; created when missing.
+
+    A label that already exists with that name is reused but never recorded as
+    ours, so removing the integration leaves it alone. Only labels this
+    integration created itself are listed in ``store.meta["own_labels"]``.
+    """
     reg = lr.async_get(hass)
     ids = []
+    own = list(store.meta.get("own_labels") or [])
     for name, icon, color in (
         (LABEL_LOCAL, "mdi:lan-connect", "green"),
         (LABEL_CLOUD, "mdi:cloud-outline", "grey"),
     ):
-        label = reg.async_get_label_by_name(name) or reg.async_create(name, icon=icon, color=color)
+        label = reg.async_get_label_by_name(name)
+        if label is None:
+            label = reg.async_create(name, icon=icon, color=color)
+            own.append(label.label_id)
+            store.update_meta(own_labels=own)
         ids.append(label.label_id)
     return ids[0], ids[1]
+
+
+def async_init_own_labels(hass: HomeAssistant, entry: ConfigEntry, store: LocalDataStore) -> None:
+    """Up to 0.5.x the created label IDs were not recorded: count a label as ours
+    when it was created after this config entry."""
+    if "own_labels" in store.meta:
+        return
+    reg = lr.async_get(hass)
+    own = []
+    for name in (LABEL_LOCAL, LABEL_CLOUD):
+        label = reg.async_get_label_by_name(name)
+        created = getattr(label, "created_at", None) if label else None
+        if label is not None and created is not None and created >= entry.created_at:
+            own.append(label.label_id)
+    store.update_meta(own_labels=own)
 
 
 def _free_entity_id(reg: er.EntityRegistry, wanted: str) -> str:
@@ -56,6 +83,7 @@ def async_take_over(
     dev_id: str,
     descs: list[EntityDesc],
     mapping: dict[str, Any],
+    store: LocalDataStore,
     device_registry_id: str | None = None,
 ) -> list[EntityDesc]:
     """Prepare registry entries. Returns the descriptions that should become entities.
@@ -63,7 +91,7 @@ def async_take_over(
     ``mapping`` (stored per device) is updated in place: {code: {...}}.
     """
     reg = er.async_get(hass)
-    local_label, cloud_label = ensure_labels(hass)
+    local_label, cloud_label = ensure_labels(hass, store)
     result: list[EntityDesc] = []
 
     for desc in descs:
@@ -145,19 +173,18 @@ def _move_history(hass: HomeAssistant, old_entity_id: str, new_entity_id: str) -
     async_update_statistics_metadata(hass, old_entity_id, new_statistic_id=new_entity_id)
 
 
-def async_remove_labels(hass: HomeAssistant) -> None:
-    """Delete the Tuya Local / Tuya Cloud labels (integration removed)."""
+def async_remove_labels(hass: HomeAssistant, store: LocalDataStore) -> None:
+    """Delete the labels this integration created (integration removed); never a user's own label."""
     reg = lr.async_get(hass)
-    for name in (LABEL_LOCAL, LABEL_CLOUD):
-        label = reg.async_get_label_by_name(name)
-        if label is not None:
-            reg.async_delete(label.label_id)
+    for label_id in store.meta.get("own_labels") or []:
+        if reg.async_get_label(label_id) is not None:
+            reg.async_delete(label_id)
 
 
-def async_release(hass: HomeAssistant, dev_id: str, mapping: dict[str, Any]) -> None:
+def async_release(hass: HomeAssistant, store: LocalDataStore, dev_id: str, mapping: dict[str, Any]) -> None:
     """Give every entity_id back to the cloud integration."""
     reg = er.async_get(hass)
-    _, cloud_label = ensure_labels(hass)
+    _, cloud_label = ensure_labels(hass, store)
     for code, info in list(mapping.items()):
         for platform in ("switch", "sensor", "binary_sensor", "light", "select"):
             ours = reg.async_get_entity_id(platform, DOMAIN, local_unique_id(dev_id, code))

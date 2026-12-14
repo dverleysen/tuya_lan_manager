@@ -11,6 +11,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
+from .const import DOMAIN
 from .entity_map import EntityDesc
 from .hub import DeviceRuntime, LocalManagerHub, signal_update
 from .takeover import ensure_labels, local_unique_id
@@ -18,9 +19,9 @@ from .takeover import ensure_labels, local_unique_id
 
 def device_info(rt: DeviceRuntime) -> DeviceInfo:
     dev = rt.device
-    # Same identifier as the core tuya integration: our entities join the existing device
+    # Our own device (created in hub._async_mirror_device before the platforms load)
     return DeviceInfo(
-        identifiers={("tuya", dev["id"])},
+        identifiers={(DOMAIN, dev["id"])},
         name=dev["name"],
         manufacturer="Tuya",
         model=dev.get("product_name"),
@@ -53,7 +54,7 @@ class TuyaLocalEntity(Entity):
         await self._async_refresh_cloud()
         # make every local entity recognisable via the "Tuya Local" label
         reg = er.async_get(self.hass)
-        local_label, _ = ensure_labels(self.hass)
+        local_label, _ = ensure_labels(self.hass, self.hub.store)
         reg_entry = reg.async_get(self.entity_id)
         if reg_entry is not None and local_label not in reg_entry.labels:
             reg.async_update_entity(self.entity_id, labels=set(reg_entry.labels) | {local_label})

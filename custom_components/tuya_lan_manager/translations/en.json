@@ -1,25 +1,25 @@
 {
   "config": {
     "abort": {
-      "single_instance_allowed": "Tuya LAN Manager is already set up."
+      "single_instance_allowed": "Tuya LAN Manager is already set up.",
+      "reauth_successful": "Logged in again. Tuya LAN Manager is running."
     },
     "error": {
       "login_error": "Login failed ({code}): {msg}"
     },
     "step": {
-      "user": {
-        "title": "Tuya LAN Manager",
-        "description": "Where should the device list and local keys come from? Reusing the existing Tuya integration needs no extra login. After setup, open **Tuya LAN Manager** in the sidebar.",
-        "data": { "source": "Source" }
-      },
       "qr_user": {
         "title": "Smart Life login",
-        "description": "Enter the user code from the Smart Life / Tuya Smart app: Me → Settings (gear) → Account and Security → User Code.",
+        "description": "Tuya LAN Manager reads the device list and local keys with its own login to your Smart Life / Tuya Smart account. Enter the user code from the app: Me → Settings (gear) → Account and Security → User Code. After setup, open **Tuya LAN Manager** in the sidebar.",
         "data": { "user_code": "User code" }
       },
       "scan": {
         "title": "Scan the QR code",
         "description": "Scan this QR code with the Smart Life app (Me → scan icon top right), confirm the login in the app, then press Submit."
+      },
+      "reauth_confirm": {
+        "title": "Log in with Smart Life",
+        "description": "Tuya LAN Manager needs a new login to your Smart Life account. Versions up to 0.5 could read the keys from the Tuya integration; it now always uses its own login. Your devices, entity IDs and history are kept."
       }
     }
   }
