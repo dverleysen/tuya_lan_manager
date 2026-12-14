@@ -4,7 +4,7 @@ Control your Tuya / Smart Life devices from Home Assistant **over your own netwo
 
 ![Tuya LAN Manager panel](docs/images/panel.png)
 
-> Not to be confused with [tuya-local](https://github.com/make-all/tuya-local). Tuya LAN Manager builds on Home Assistant's own **Tuya** integration. It reads the device list and local keys from there, finds the devices on your LAN, and swaps the cloud entities for local ones, one device at a time and with one click.
+> Not to be confused with [tuya-local](https://github.com/make-all/tuya-local). Tuya LAN Manager builds on Home Assistant's own **Tuya** integration. It finds the devices on your LAN and swaps the cloud entities for local ones, one device at a time and with one click. The device list and local keys come from its own Smart Life login, not from that integration.
 
 ---
 

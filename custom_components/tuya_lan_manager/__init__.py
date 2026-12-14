@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 
 from . import websocket_api
-from .cloud_source import CloudSourceError
+from .cloud_source import CloudAuthError, CloudSourceError
 from .const import (
     CONF_SOURCE,
     CONF_TOKEN_INFO,
@@ -43,6 +43,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: TuyaLocalConfigEntry) ->
     entry.runtime_data = hub
     try:
         await hub.async_setup_local()
+    except CloudAuthError as err:
+        # Tuya no longer accepts the saved login: ask for a new one instead of retrying
+        await hub.async_stop()
+        raise ConfigEntryAuthFailed(str(err)) from err
     except CloudSourceError as err:
         await hub.async_stop()
         raise ConfigEntryNotReady(str(err)) from err

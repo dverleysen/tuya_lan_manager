@@ -20,7 +20,27 @@ from .const import (
 
 
 class CloudSourceError(Exception):
-    """Raised when no device list can be obtained."""
+    """Raised when no device list can be obtained (network or server problem; retried)."""
+
+
+class CloudAuthError(CloudSourceError):
+    """Tuya rejected the saved login: the user has to log in again."""
+
+
+def _cloud_error(err: Exception) -> CloudSourceError:
+    """The SDK raises generic errors; "sign invalid" means the saved login is no longer accepted."""
+    if "sign invalid" in str(err):
+        return CloudAuthError(f"Tuya rejected the login: {err}")
+    return CloudSourceError(f"Tuya cloud request failed: {err}")
+
+
+def _mark_set_up(manager: Manager) -> None:
+    """The SDK only subscribes to the push channel for devices with set_up=True (default False).
+
+    The device objects are new after every update_device_cache(), so this runs each time.
+    """
+    for device in manager.device_map.values():
+        device.set_up = True
 
 
 def _plain(value: Any) -> Any:
@@ -142,6 +162,7 @@ class CloudSource:
             _TokenListener(),
         )
         manager.update_device_cache()
+        _mark_set_up(manager)
         # Push channel: keeps device_map (status, online) current, which the
         # entities use while the LAN link of a device is down.
         manager.add_device_listener(_DeviceListener(self._on_cloud_update))
@@ -157,7 +178,7 @@ class CloudSource:
             try:
                 self._manager = await self.hass.async_add_executor_job(self._build_manager)
             except Exception as err:  # noqa: BLE001 - SDK raises generic errors
-                raise CloudSourceError(f"Tuya cloud login failed: {err}") from err
+                raise _cloud_error(err) from err
         return self._manager
 
     async def async_refresh(self) -> None:
@@ -166,9 +187,13 @@ class CloudSource:
 
         def _refresh() -> None:
             manager.update_device_cache()
+            _mark_set_up(manager)
             manager.refresh_mq()
 
-        await self.hass.async_add_executor_job(_refresh)
+        try:
+            await self.hass.async_add_executor_job(_refresh)
+        except Exception as err:  # noqa: BLE001 - SDK raises generic errors
+            raise _cloud_error(err) from err
 
     async def async_send_commands(self, dev_id: str, commands: list[dict[str, Any]]) -> None:
         """Cloud fallback for commands."""

@@ -14,7 +14,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send, dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 
-from .cloud_source import CloudSource, CloudSourceError
+from .cloud_source import CloudAuthError, CloudSource, CloudSourceError
 from .const import DOMAIN, LOGGER, SLEEPY_CATEGORIES
 from .discovery import TuyaDiscovery
 from .entity_map import EntityDesc, build_descriptions
@@ -191,7 +191,11 @@ class LocalManagerHub:
             return
         try:
             await self.cloud.async_refresh()
-        except Exception as err:  # noqa: BLE001 - SDK raises generic errors
+        except CloudAuthError as err:
+            LOGGER.warning("Tuya login no longer accepted, asking for a new login: %s", err)
+            self.entry.async_start_reauth(self.hass)
+            return
+        except CloudSourceError as err:
             LOGGER.debug("Cloud refresh failed: %s", err)
             return
         self._refresh_fallback()
